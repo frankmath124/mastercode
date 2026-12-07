@@ -77,46 +77,154 @@ class TroopSide:
 
 # =========================================================================
 # --- HERO DATABASE (INCLUDING SOPHIE, TRITON, YANG) ---
-# =========================================================================
 def load_hero_db():
     db = {}
-    # Gen 1-4 & 5
-    db['Amadeus'] = {'skill1': {'type': 'none'}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'atk', 'val': 0.15}}
-    db['Helga'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
-    db['Saul'] = {'skill1': {'type': 'none'}, 'skill2': {'type': 'special_stat', 'stat': 'def', 'val': 0.15}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}}
-    db['Jabel'] = {'skill1': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg_reduction', 'val': 0.40}, 'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
 
-    db['Zoe'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.40}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'zoe_amp'}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.10}}
-    db['Marlin'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50}, 'skill2': {'type': 'proc', 'chance': 0.20, 'effect': 'enemy_leth_down', 'val': 0.50, 'duration': 2, 'per_troop_type': True, 'unique_id': 'marlin_rumhead'}, 'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
-    db['Hilde'] = {'skill1': [{'type': 'special_stat', 'stat': 'atk', 'val': 0.15}, {'type': 'special_stat', 'stat': 'def', 'val': 0.10}], 'skill2': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 1.00}, 'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'dodge', 'val': 0.05}}
+    # --- GEN 1 ---
+    db['Amadeus'] = {
+        'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25},
+        'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
+        'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},
+        'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'atk', 'val': 0.15}
+    }
+    db['Helga'] = {
+        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
+        'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
+        'skill3': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25},
+        'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
+    }
+    db['Saul'] = {
+        'skill1': [{'type': 'special_stat', 'stat': 'def', 'val': 0.10}, {'type': 'special_stat', 'stat': 'hp', 'val': 0.15}],
+        'skill2': {'type': 'none'},  # Construction speed/cost (non-combat)
+        'skill3': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25},
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}
+    }
+    db['Jabel'] = {
+        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
+        'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50},
+        'skill3': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25},
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'lethality', 'val': 0.15}
+    }
 
-    db['Petra'] = {'skill1': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'petra_curse'}, 'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'none'}, 'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg_reduction', 'val': 0.50}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'atk', 'val': 0.15}}
-    db['Eric'] = {'skill1': {'type': 'none'}, 'skill2': {'type': 'dmg_reduction', 'val': 0.20}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}}
-    db['Jaegar'] = {'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40, 'duration': 3, 'unique_id': 'jaeger_tempest'}, 'skill2': {'type': 'proc', 'chance': 0.20, 'effect': 'enemy_leth_down', 'val': 0.50, 'duration': 2, 'per_troop_type': True, 'unique_id': 'jaeger_resistance'}, 'skill3': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'health', 'val': 0.15}}
+    # --- GEN 2 ---
+    db['Zoe'] = {
+        'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40, 'duration': 3, 'unique_id': 'zoe_sunder'},
+        'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
+        'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'zoe_amp'},
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}
+    }
+    db['Marlin'] = {
+        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},
+        'skill2': {'type': 'proc', 'chance': 0.20, 'effect': 'enemy_leth_down', 'val': 0.50, 'duration': 2, 'per_troop_type': True, 'unique_id': 'marlin_rumhead'},
+        'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50},
+        'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
+    }
+    db['Hilde'] = {
+        'skill1': [{'type': 'special_stat', 'stat': 'atk', 'val': 0.15}, {'type': 'special_stat', 'stat': 'def', 'val': 0.10}],
+        'skill2': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 1.00},
+        'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}
+    }
 
-    db['Alcar'] = {'skill1': {'type': 'timed_shield', 'interval': 5, 'duration': 2, 'val': 0.70, 'targets': [0, 2], 'unique_id': 'alcar_shield'}, 'skill2': {'type': 'class_dmg_buff', 'buffs': [1.00, 0.10, 0.10]}, 'skill3': [{'type': 'class_dmg_buff', 'buffs': [0.60, 0.0, 0.0]}, {'type': 'enemy_taken_up', 'val': 0.25}], 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}}
-    db['Rosa'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50}, 'skill2': {'type': 'dmg_reduction', 'val': 0.20}, 'skill3': {'type': 'class_atk_buff', 'target_class': 2, 'val': 0.30}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
-    db['Margot'] = {'skill1': {'type': 'none'}, 'skill2': {'type': 'dodge_chance', 'val': 0.20}, 'skill3': {'type': 'proc', 'chance': 0.25, 'effect': 'double_strike', 'val': 1.00}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'lethality', 'val': 0.15}}
+    # --- GEN 3 ---
+    db['Petra'] = {
+        'skill1': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'petra_curse'},
+        'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50},
+        'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
+        'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'atk', 'val': 0.15}
+    }
+    db['Eric'] = {
+        'skill1': {'type': 'enemy_dmg_down', 'val': 0.20},  # -20% Enemy Squad Attack
+        'skill2': {'type': 'dmg_reduction', 'val': 0.20},
+        'skill3': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}
+    }
+    db['Jaegar'] = {
+        'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40, 'duration': 3, 'unique_id': 'jaeger_tempest'},
+        'skill2': {'type': 'proc', 'chance': 0.20, 'effect': 'enemy_leth_down', 'val': 0.50, 'duration': 2, 'per_troop_type': True, 'unique_id': 'jaeger_resistance'},
+        'skill3': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}
+    }
 
-    # Gen 5 & 6
-    db['Long Fei'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 1.00}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}}
-    db['Vivian'] = {'skill1': {'type': 'enemy_taken_up', 'val': 0.25}, 'skill2': [{'type': 'periodic_proc', 'interval': 2, 'effect': 'dmg', 'val': 1.00}, {'type': 'periodic_proc', 'interval': 2, 'effect': 'enemy_taken_up', 'val': 0.15}], 'skill3': {'type': 'periodic_proc', 'interval': 2, 'target_class': 2, 'effect': 'dmg', 'val': 0.60}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'defense', 'val': 0.15}}
-    db['Thrud'] = {'skill1': [{'type': 'dmg_reduction', 'val': 0.15}, {'type': 'class_dmg_buff', 'buffs': [0.15, 0.0, 0.15]}], 'skill2': {'type': 'proc', 'chance': 0.20, 'target_class': 1, 'effect': 'dmg', 'val': 1.00}, 'skill3': [{'type': 'periodic_proc', 'interval': 2, 'effect': 'dmg', 'val': 0.25}, {'type': 'periodic_proc', 'interval': 2, 'effect': 'dmg_reduction', 'val': 0.25, 'duration': 2}], 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
+    # --- GEN 4 ---
+    db['Alcar'] = {
+        'skill1': {'type': 'timed_shield', 'interval': 5, 'duration': 2, 'val': 0.70, 'targets': [0, 2], 'unique_id': 'alcar_shield'},
+        'skill2': {'type': 'class_dmg_buff', 'buffs': [1.00, 0.10, 0.10]},
+        'skill3': [{'type': 'class_dmg_buff', 'buffs': [0.60, 0.0, 0.0]}, {'type': 'enemy_taken_up', 'val': 0.25}],
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}
+    }
+    db['Rosa'] = {
+        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},
+        'skill2': {'type': 'dmg_reduction', 'val': 0.20},
+        'skill3': {'type': 'class_atk_buff', 'target_class': 2, 'val': 0.30},
+        'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
+    }
+    db['Margot'] = {
+        'skill1': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
+        'skill2': {'type': 'dodge_chance', 'val': 0.20},
+        'skill3': {'type': 'proc', 'chance': 0.25, 'target_class': 1, 'effect': 'double_strike', 'val': 2.00},
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'lethality', 'val': 0.15}
+    }
 
-    db['Sophie'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50}, 'skill2': {'type': 'proc', 'chance': 0.40, 'target_class': 2, 'effect': 'dmg', 'val': 1.00}, 'skill3': {'type': 'enemy_taken_up', 'val': 0.75}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
-    db['Triton'] = {'skill1': {'type': 'special_stat', 'stat': 'def', 'val': 0.25}, 'skill2': {'type': 'dmg', 'val': 0.30}, 'skill3': {'type': 'class_dmg_buff', 'buffs': [0.20, 0.30, 0.30]}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}}
-    db['Yang'] = {'skill1': {'type': 'periodic_proc', 'interval': 2, 'effect': 'dmg', 'val': 1.00}, 'skill2': {'type': 'proc', 'chance': 0.40, 'target_class': 2, 'effect': 'dmg', 'val': 1.00}, 'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
+    # --- GEN 5 ---
+    db['Long Fei'] = {
+        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
+        'skill2': {'type': 'special_stat', 'stat': 'def', 'val': 0.25},
+        'skill3': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 1.00},
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}
+    }
+    db['Vivian'] = {
+        'skill1': {'type': 'enemy_taken_up', 'val': 0.25},
+        'skill2': [
+            {'type': 'periodic_proc', 'interval': 4, 'effect': 'dmg', 'val': 1.00},
+            {'type': 'periodic_proc', 'interval': 4, 'effect': 'enemy_taken_up', 'val': 0.15}
+        ],
+        'skill3': {'type': 'periodic_proc', 'interval': 4, 'target_class': 2, 'effect': 'dmg', 'val': 0.60},
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}
+    }
+    db['Thrud'] = {
+        'skill1': [
+            {'type': 'class_dmg_reduct', 'targets': [0, 2], 'val': 0.15},
+            {'type': 'class_dmg_buff', 'buffs': [0.15, 0.0, 0.15]}
+        ],
+        'skill2': {'type': 'proc', 'chance': 0.20, 'target_class': 1, 'effect': 'dmg', 'val': 1.00},
+        'skill3': [
+            {'type': 'periodic_proc', 'interval': 4, 'req_class': 1, 'effect': 'dmg', 'val': 0.25, 'duration': 2, 'unique_id': 'thrud_ag_dmg'},
+            {'type': 'periodic_proc', 'interval': 4, 'req_class': 1, 'effect': 'dmg_reduction', 'val': 0.25, 'duration': 2, 'unique_id': 'thrud_ag_def'}
+        ],
+        'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
+    }
 
-    # Joiners (Multiplicative Expedition Skill 1s)
-    db['Gordon'] = {'skill1': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Fahd'] = {'skill1': {'type': 'dmg_reduction', 'val': 0.20}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Chenko'] = {'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    # --- GEN 6 ---
+    db['Sophie'] = {
+        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
+        'skill2': {'type': 'periodic_proc', 'interval': 2, 'target_class': 1, 'effect': 'dmg', 'val': 2.00},
+        'skill3': {'type': 'periodic_proc', 'interval': 2, 'effect': 'enemy_taken_up', 'val': 0.75},
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'lethality', 'val': 0.15}
+    }
+    db['Triton'] = {
+        'skill1': {'type': 'special_stat', 'stat': 'def', 'val': 0.25},
+        'skill2': {'type': 'dmg', 'val': 0.30},
+        'skill3': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},  # +20% Inf HP, +30% Cav/Arc HP
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}
+    }
+    db['Yang'] = {
+        'skill1': {'type': 'proc', 'chance': 0.35, 'effect': 'dmg', 'val': 1.00},
+        'skill2': {'type': 'proc', 'chance': 0.40, 'target_class': 2, 'effect': 'dmg', 'val': 1.00},
+        'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},
+        'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
+    }
+
+    # --- EPIC JOINERS ---
+    db['Gordon']  = {'skill1': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},   'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Fahd']    = {'skill1': {'type': 'dmg_reduction', 'val': 0.20},                'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Chenko']  = {'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
     db['Yaenwoo'] = {'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Howard'] = {'skill1': {'type': 'dmg_reduction', 'val': 0.20}, 'skill2': {'type': 'dmg_reduction', 'val': 0.20}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Amane'] = {'skill1': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Quinn'] = {'skill1': {'type': 'dmg_reduction', 'val': 0.20}, 'skill2': {'type': 'dmg', 'val': 0.50}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    return db
+    db['Howard']  = {'skill1': {'type': 'dmg_reduction', 'val': 0.20},                'skill2': {'type': 'dmg_reduction', 'val': 0.20}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Amane']   = {'skill1': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},  'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Quinn']   = {'skill1': {'type': 'dmg_reduction', 'val': 0.20},                'skill2': {'type': 'dmg', 'val': 0.50}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
 
+    return db
 
 class SideCombatState:
     def __init__(self):
@@ -125,6 +233,7 @@ class SideCombatState:
         self.base_dmg_up = 0.0
         self.base_enemy_taken_up = 0.0
         self.base_dmg_reduction = 1.0
+        self.base_class_reduct = np.ones(3)
         self.class_atk_mod = np.zeros(3)      # <-- FIXED (was np.ones(3), which doubled all damage!)
         self.class_dmg_up = np.zeros(3)
         self.special_stats = np.zeros(4)      # [atk, def, leth, hp] multiplicative combat buckets
@@ -170,6 +279,9 @@ class SideCombatState:
                 self.special_stats[stat_idx] += val
         elif stype in ['proc', 'periodic_proc', 'timed_shield']:
             self.procs.append(skill)
+        elif stype == 'class_dmg_reduct':
+            for t in skill.get('targets', [0, 1, 2]):
+                self.base_class_reduct[t] *= max(0.0, 1.0 - val)
 
     def roll_round_procs(self, round_idx, alive_classes=3):
         round_dmg_bonus = 1.0 + self.base_dmg_up
@@ -177,7 +289,7 @@ class SideCombatState:
         enemy_taken_bonus = self.base_enemy_taken_up
         round_reduct = self.base_dmg_reduction
         self.enemy_att_mult = 1.0
-        self.class_reduct = np.ones(3)
+        self.class_reduct = np.copy(self.base_class_reduct)
 
         self.active_timed_effects = [
             eff for eff in self.active_timed_effects if eff['expires_after'] >= round_idx
@@ -194,7 +306,9 @@ class SideCombatState:
                 if np.random.rand() < eff_chance:
                     triggered = True
             elif ptype in ['periodic_proc', 'timed_shield'] and (round_idx % proc.get('interval', 2) == 0):
-                triggered = True
+                req_c = proc.get('req_class', None)
+                if req_c is None or alive_set is None or req_c in alive_set:
+                    triggered = True
 
             if triggered:
                 uid = proc.get('unique_id')
@@ -355,8 +469,8 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
             d_front = d_alive[0]
             a_front = a_alive[0]
 
-            a_dmg_bonus, a_class_dmg, a_taken_bonus, a_reduct = a_state.roll_round_procs(r, len(a_alive))
-            d_dmg_bonus, d_class_dmg, d_taken_bonus, d_reduct = d_state.roll_round_procs(r, len(d_alive))
+            a_dmg_bonus, a_class_dmg, a_taken_bonus, a_reduct = a_state.roll_round_procs(r, len(a_alive), set(a_alive))
+            d_dmg_bonus, d_class_dmg, d_taken_bonus, d_reduct = d_state.roll_round_procs(r, len(d_alive), set(d_alive))
 
             # Simultaneous casualty accumulation (matches in-game turn resolution)
             d_losses = np.zeros(3)
@@ -373,7 +487,7 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                     dmg_a = (army_factor_a * (a_att_power[idx] / d_def_pool[d_target]) * type_bonus_a * total_dmg_mult_a) / 100.0
                     dmg_a *= d_reduct * d_state.class_reduct[d_target] * d_state.enemy_att_mult
                     dmg_a = apply_tg_troop_skills(idx, d_target, attacker.tg_level, current_garrison.tg_level, dmg_a)
-                    if np.random.rand() < d_state.dodge: dmg_a *= 0.5
+                    if np.random.rand() < d_state.dodge: dmg_a = 0.0
                     d_losses[d_target] += math.ceil(dmg_a)
 
                 if d_troops[idx] > 0:
@@ -386,7 +500,7 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                     dmg_d = (army_factor_d * (d_att_power[idx] / a_def_pool[a_target]) * type_bonus_d * total_dmg_mult_d) / 100.0
                     dmg_d *= a_reduct * a_state.class_reduct[a_target] * a_state.enemy_att_mult
                     dmg_d = apply_tg_troop_skills(idx, a_target, current_garrison.tg_level, attacker.tg_level, dmg_d)
-                    if np.random.rand() < a_state.dodge: dmg_d *= 0.5
+                    if np.random.rand() < a_state.dodge: dmg_d = 0.0
                     a_losses[a_target] += math.ceil(dmg_d)
 
             d_troops = np.maximum(0.0, d_troops - d_losses)
