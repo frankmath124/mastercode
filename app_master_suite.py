@@ -926,6 +926,422 @@ else:
         else:
             st.button(run_label, disabled=True, key="s_run_disabled", help="Resolve ratio validation errors to run.")
 
+
+
+    # =========================================================================
+    # --- TAB 3: SURGICAL HERO GEAR OPTIMIZER ---
+    # =========================================================================
+    with tab_gear:
+        st.header("🎯 Surgical Hero Gear Optimizer")
+        st.caption("Calculates exact combat ROI for Helm, Glove, Chest, and Boot upgrades until materials are exhausted. Battle context here is shared with Charms & Governor Gear.")
+
+        ascension_table = {
+            100: [10, 0, 2],
+            120: [11, 10, 3],
+            140: [12, 20, 5],
+            160: [13, 30, 5],
+            180: [14, 40, 10]
+        }
+
+        st.markdown("### ⚔️ Battle Context & Deployment Settings")
+        role_col, prec_col = st.columns(2)
+        with role_col:
+            opt_role = st.radio(
+                "Target Optimization Strategy Role",
+                ["Rally Attacker", "Garrison Defender"],
+                horizontal=True,
+                key="g_opt_role"
+            )
+        with prec_col:
+            mc_precision = st.slider("Simulation Precision (Monte Carlo Runs)", 20, 250, 100, step=10, key="g_precision_slider")
+
+        ctx_exp1, ctx_exp2 = st.columns(2)
+
+        with ctx_exp1:
+            st.markdown("#### 🏹 Your Deployment Profile")
+            mt1, mt2 = st.columns(2)
+            my_tier = mt1.selectbox("Your Troop Tier", range(1, 12), index=9, key="g_my_tier")
+            my_tg = mt2.selectbox("Your TG Level", range(0, 9), index=5, key="g_my_tg")
+
+            my_inf = st.number_input("Your Infantry Count", min_value=0, value=92887, step=10000, key="g_my_inf")
+            my_cav = st.number_input("Your Cavalry Count", min_value=0, value=37154, step=10000, key="g_my_cav")
+            my_arc = st.number_input("Your Archer Count", min_value=0, value=55731, step=10000, key="g_my_arc")
+
+            st.markdown("**Your Active Hero Selection & Widgets**")
+            h_col1, h_col2, h_col3 = st.columns(3)
+            my_h1 = h_col1.selectbox("Infantry Hero", infantry_heroes, index=infantry_heroes.index("Zoe") if "Zoe" in infantry_heroes else 0, key="g_my_h1")
+            my_w1 = h_col1.number_input("Inf Widget", 0, 10, 10, key="g_my_w1")
+            my_h2 = h_col2.selectbox("Cavalry Hero", cavalry_heroes, index=cavalry_heroes.index("Petra") if "Petra" in cavalry_heroes else 0, key="g_my_h2")
+            my_w2 = h_col2.number_input("Cav Widget", 0, 10, 10, key="g_my_w2")
+            my_h3 = h_col3.selectbox("Archer Hero", archer_heroes, index=archer_heroes.index("Vivian") if "Vivian" in archer_heroes else 0, key="g_my_h3")
+            my_w3 = h_col3.number_input("Arc Widget", 0, 10, 10, key="g_my_w3")
+
+            with st.expander("Your Supporter / Joiner Heroes (Optional)", expanded=False):
+                mj_c1, mj_c2, mj_c3, mj_c4 = st.columns(4)
+                my_j1 = mj_c1.selectbox("Joiner 1", hero_list, index=0, key="g_my_j1")
+                my_j2 = mj_c2.selectbox("Joiner 2", hero_list, index=0, key="g_my_j2")
+                my_j3 = mj_c3.selectbox("Joiner 3", hero_list, index=0, key="g_my_j3")
+                my_j4 = mj_c4.selectbox("Joiner 4", hero_list, index=0, key="g_my_j4")
+
+            with st.expander("Your Exact Battle Report Stats", expanded=True):
+                y_c1, y_c2, y_c3 = st.columns(3)
+                with y_c1:
+                    my_ia = st.number_input("Inf Atk %", value=959.0, key="g_my_ia")
+                    my_id = st.number_input("Inf Def %", value=968.5, key="g_my_id")
+                    my_il = st.number_input("Inf Let %", value=862.5, key="g_my_il")
+                    my_ih = st.number_input("Inf HP %", value=911.9, key="g_my_ih")
+                with y_c2:
+                    my_ca = st.number_input("Cav Atk %", value=1002.1, key="g_my_ca")
+                    my_cd = st.number_input("Cav Def %", value=968.1, key="g_my_cd")
+                    my_cl = st.number_input("Cav Let %", value=796.1, key="g_my_cl")
+                    my_ch = st.number_input("Cav HP %", value=605.8, key="g_my_ch")
+                with y_c3:
+                    my_aa = st.number_input("Arc Atk %", value=1259.1, key="g_my_aa")
+                    my_ad = st.number_input("Arc Def %", value=1182.1, key="g_my_ad")
+                    my_al = st.number_input("Arc Let %", value=947.0, key="g_my_al")
+                    my_ah = st.number_input("Arc HP %", value=774.7, key="g_my_ah")
+
+        with ctx_exp2:
+            st.markdown("#### 🛡️ Rival Target Environment")
+            ot1, ot2 = st.columns(2)
+            opp_tier = ot1.selectbox("Rival Troop Tier", range(1, 12), index=9, key="g_opp_tier")
+            opp_tg = ot2.selectbox("Rival TG Level", range(0, 9), index=5, key="g_opp_tg")
+
+            opp_inf = st.number_input("Rival Infantry Count", min_value=0, value=354645, step=10000, key="g_opp_inf")
+            opp_cav = st.number_input("Rival Cavalry Count", min_value=0, value=290262, step=10000, key="g_opp_cav")
+            opp_arc = st.number_input("Rival Archer Count", min_value=0, value=582336, step=10000, key="g_opp_arc")
+
+            st.markdown("**Rival Active Hero Selection & Widgets**")
+            oh_col1, oh_col2, oh_col3 = st.columns(3)
+            opp_h1 = oh_col1.selectbox("Rival Inf Hero", infantry_heroes, index=infantry_heroes.index("Zoe") if "Zoe" in infantry_heroes else 0, key="g_opp_h1")
+            opp_w1 = oh_col1.number_input("Rival Inf W", 0, 10, 10, key="g_opp_w1")
+            opp_h2 = oh_col2.selectbox("Rival Cav Hero", cavalry_heroes, index=cavalry_heroes.index("Petra") if "Petra" in cavalry_heroes else 0, key="g_opp_h2")
+            opp_w2 = oh_col2.number_input("Rival Cav W", 0, 10, 10, key="g_opp_w2")
+            opp_h3 = oh_col3.selectbox("Rival Arc Hero", archer_heroes, index=archer_heroes.index("Marlin") if "Marlin" in archer_heroes else 0, key="g_opp_h3")
+            opp_w3 = oh_col3.number_input("Rival Arc W", 0, 10, 10, key="g_opp_w3")
+
+            with st.expander("Rival Supporter / Joiner Heroes (Optional)", expanded=False):
+                oj_c1, oj_c2, oj_c3, oj_c4 = st.columns(4)
+                opp_j1 = oj_c1.selectbox("Rival Joiner 1", hero_list, index=0, key="g_opp_j1")
+                opp_j2 = oj_c2.selectbox("Rival Joiner 2", hero_list, index=0, key="g_opp_j2")
+                opp_j3 = oj_c3.selectbox("Rival Joiner 3", hero_list, index=0, key="g_opp_j3")
+                opp_j4 = oj_c4.selectbox("Rival Joiner 4", hero_list, index=0, key="g_opp_j4")
+
+            with st.expander("Rival Exact Battle Report Stats", expanded=True):
+                o_c1, o_c2, o_c3 = st.columns(3)
+                with o_c1:
+                    opp_ia = st.number_input("Inf Atk %", value=600.7, key="g_opp_ia")
+                    opp_id = st.number_input("Inf Def %", value=555.5, key="g_opp_id")
+                    opp_il = st.number_input("Inf Let %", value=309.0, key="g_opp_il")
+                    opp_ih = st.number_input("Inf HP %", value=320.1, key="g_opp_ih")
+                with o_c2:
+                    opp_ca = st.number_input("Cav Atk %", value=631.4, key="g_opp_ca")
+                    opp_cd = st.number_input("Cav Def %", value=597.9, key="g_opp_cd")
+                    opp_cl = st.number_input("Cav Let %", value=285.0, key="g_opp_cl")
+                    opp_ch = st.number_input("Cav HP %", value=293.3, key="g_opp_ch")
+                with o_c3:
+                    opp_aa = st.number_input("Arc Atk %", value=586.3, key="g_opp_aa")
+                    opp_ad = st.number_input("Arc Def %", value=526.4, key="g_opp_ad")
+                    opp_al = st.number_input("Arc Let %", value=304.8, key="g_opp_al")
+                    opp_ah = st.number_input("Arc HP %", value=291.5, key="g_opp_ah")
+
+        st.markdown("---")
+        g_main, g_side = st.columns([2, 1])
+
+        with g_side:
+            st.markdown("### 🎒 Your Asset Inventory")
+            with st.expander("✨ Hero Gear XP Quantities", expanded=True):
+                green_books = st.number_input("10 XP Part (Green)", min_value=0, value=50, step=10, key="g_xp_green")
+                purple_books = st.number_input("100 XP Part (Purple)", min_value=0, value=15, step=5, key="g_xp_purple")
+                com_gear = st.number_input("Common Gear (10 XP)", min_value=0, value=20, key="g_xp_com")
+                uncom_gear = st.number_input("Uncommon Gear (30 XP)", min_value=0, value=10, key="g_xp_uncom")
+                rare_gear = st.number_input("Rare Gear (60 XP)", min_value=0, value=5, key="g_xp_rare")
+                epic_gear = st.number_input("Epic Gear (150 XP)", min_value=0, value=2, key="g_xp_epic")
+
+                calculated_xp_pool = (green_books * 10) + (purple_books * 100) + (com_gear * 10) + (uncom_gear * 30) + (rare_gear * 60) + (epic_gear * 150)
+                st.info(f"**Total Available XP Reservoir:** {calculated_xp_pool:,.0f} XP")
+
+            with st.expander("🔨 Mastery & Ascension Forge Assets", expanded=True):
+                inv_hammers = st.number_input("Available Forgehammers", min_value=0, value=350, key="g_inv_hammers")
+                inv_mithril = st.number_input("Available Mithril", min_value=0, value=15, key="g_inv_mithril")
+                inv_mythic_pieces = st.number_input("Available Mythic Gear Duplicates", min_value=0, value=4, key="g_inv_pieces")
+
+        with g_main:
+            st.markdown("### 🏛️ Active Structural Profiles")
+            monotonicity_guard = st.toggle("Engage Monotonicity Guard", value=True, key="g_mono_toggle")
+            st.markdown("#### Granular Hero Gear States")
+
+            def create_gear_slot_ui(slot_name, default_tier, default_lvl, default_mast, key_prefix):
+                st.markdown(f"**{slot_name}**")
+                tier = st.selectbox("Tier", ["Epic", "Mythic", "Red"], index=["Epic", "Mythic", "Red"].index(default_tier), key=f"{key_prefix}_t")
+                lvl = st.number_input("Enhance Lvl", 0, 200, default_lvl, key=f"{key_prefix}_l")
+                mast = st.number_input("Mastery", 0, 20, default_mast, key=f"{key_prefix}_m")
+                return {"tier": tier, "lvl": lvl, "mastery": mast}
+
+            with st.expander("🛡️ Infantry Hero Gear", expanded=True):
+                i_c1, i_c2, i_c3, i_c4 = st.columns(4)
+                with i_c1: inf_helm = create_gear_slot_ui("Helm (Lethality)", "Mythic", 83, 4, "g_inf_helm")
+                with i_c2: inf_gloves = create_gear_slot_ui("Gloves (Health)", "Red", 120, 11, "g_inf_gloves")
+                with i_c3: inf_chest = create_gear_slot_ui("Chest (Health)", "Mythic", 100, 7, "g_inf_chest")
+                with i_c4: inf_boots = create_gear_slot_ui("Boots (Lethality)", "Mythic", 85, 5, "g_inf_boots")
+
+            with st.expander("🏇 Cavalry Hero Gear", expanded=True):
+                c_c1, c_c2, c_c3, c_c4 = st.columns(4)
+                with c_c1: cav_helm = create_gear_slot_ui("Helm (Lethality)", "Mythic", 87, 5, "g_cav_helm")
+                with c_c2: cav_gloves = create_gear_slot_ui("Gloves (Health)", "Mythic", 48, 1, "g_cav_gloves")
+                with c_c3: cav_chest = create_gear_slot_ui("Chest (Health)", "Mythic", 48, 1, "g_cav_chest")
+                with c_c4: cav_boots = create_gear_slot_ui("Boots (Lethality)", "Mythic", 87, 5, "g_cav_boots")
+
+            with st.expander("🏹 Archer Hero Gear", expanded=True):
+                a_c1, a_c2, a_c3, a_c4 = st.columns(4)
+                with a_c1: arc_helm = create_gear_slot_ui("Helm (Lethality)", "Mythic", 84, 5, "g_arc_helm")
+                with a_c2: arc_gloves = create_gear_slot_ui("Gloves (Health)", "Mythic", 61, 2, "g_arc_gloves")
+                with a_c3: arc_chest = create_gear_slot_ui("Chest (Health)", "Mythic", 61, 2, "g_arc_chest")
+                with a_c4: arc_boots = create_gear_slot_ui("Boots (Lethality)", "Mythic", 87, 5, "g_arc_boots")
+
+            st.markdown("---")
+
+        # Shared matchup evaluator used by Hero Gear, Charms, and Governor Gear
+        def evaluate_upgrade_matchup(my_stats_matrix, runs):
+            opp_stats_matrix = np.array([
+                [opp_ia, opp_id, opp_il, opp_ih],
+                [opp_ca, opp_cd, opp_cl, opp_ch],
+                [opp_aa, opp_ad, opp_al, opp_ah]
+            ], dtype=float)
+
+            my_march = TroopSide(
+                [my_inf, my_cav, my_arc], my_stats_matrix,
+                [my_h1, my_h2, my_h3], [my_j1, my_j2, my_j3, my_j4],
+                my_tier, my_tg, [my_w1, my_w2, my_w3, 0, 0, 0, 0]
+            )
+            opp_march = TroopSide(
+                [opp_inf, opp_cav, opp_arc], opp_stats_matrix,
+                [opp_h1, opp_h2, opp_h3], [opp_j1, opp_j2, opp_j3, opp_j4],
+                opp_tier, opp_tg, [opp_w1, opp_w2, opp_w3, 0, 0, 0, 0]
+            )
+
+            attacker_side = my_march if opt_role == "Rally Attacker" else opp_march
+            defender_side = opp_march if opt_role == "Rally Attacker" else my_march
+
+            wins = 0
+            my_surv_total = 0.0
+            opp_surv_total = 0.0
+
+            for _ in range(runs):
+                final_g, logs = kingshot_multirally_sim2([attacker_side.clone()], defender_side.clone())
+                att_rem = float(np.sum(logs[0]['attacker_surviving']))
+                def_rem = float(np.sum(final_g.troops))
+
+                if opt_role == "Rally Attacker":
+                    my_surv_total += att_rem
+                    opp_surv_total += def_rem
+                    if def_rem <= 0:
+                        wins += 1
+                else:
+                    my_surv_total += def_rem
+                    opp_surv_total += att_rem
+                    if def_rem > 0:
+                        wins += 1
+
+            win_prob_pct = (wins / float(runs)) * 100.0
+            avg_my_surv = my_surv_total / float(runs)
+            avg_opp_surv = opp_surv_total / float(runs)
+            combat_score = (win_prob_pct * 500.0) + avg_my_surv - avg_opp_surv
+            return combat_score, win_prob_pct, avg_my_surv, avg_opp_surv
+
+        if st.button("🚀 Execute Exhaustive Hero Gear Optimization Pass", type="primary", use_container_width=True, key="g_run_pass_btn"):
+            progress_bar = st.progress(0)
+            status_text = st.empty()
+
+            current_profile = {
+                "infantry": {"Helm": inf_helm, "Gloves": inf_gloves, "Chest": inf_chest, "Boots": inf_boots},
+                "cavalry": {"Helm": cav_helm, "Gloves": cav_gloves, "Chest": cav_chest, "Boots": cav_boots},
+                "archer": {"Helm": arc_helm, "Gloves": arc_gloves, "Chest": arc_chest, "Boots": arc_boots}
+            }
+            wallet = {"XP": calculated_xp_pool, "Forgehammer": inv_hammers, "Mithril": inv_mithril, "Mythic Piece": inv_mythic_pieces}
+
+            def get_piece_effective_stat(tier, lvl, mastery):
+                return (get_hero_gear_stat(tier, lvl) * 100.0) * (1.0 + (mastery * 0.10))
+
+            def build_modified_my_stats(profile_state):
+                my_stats_matrix = np.array([[my_ia, my_id, my_il, my_ih], [my_ca, my_cd, my_cl, my_ch], [my_aa, my_ad, my_al, my_ah]], dtype=float)
+                for r, troop in enumerate(["infantry", "cavalry", "archer"]):
+                    curr_leth = get_piece_effective_stat(**current_profile[troop]["Helm"]) + get_piece_effective_stat(**current_profile[troop]["Boots"])
+                    test_leth = get_piece_effective_stat(**profile_state[troop]["Helm"]) + get_piece_effective_stat(**profile_state[troop]["Boots"])
+                    my_stats_matrix[r, 2] += (test_leth - curr_leth)
+
+                    curr_hp = get_piece_effective_stat(**current_profile[troop]["Gloves"]) + get_piece_effective_stat(**current_profile[troop]["Chest"])
+                    test_hp = get_piece_effective_stat(**profile_state[troop]["Gloves"]) + get_piece_effective_stat(**profile_state[troop]["Chest"])
+                    my_stats_matrix[r, 3] += (test_hp - curr_hp)
+                return my_stats_matrix
+
+            status_text.markdown("**📊 Evaluating Baseline Matchup (Before Upgrades)...**")
+            base_my_stats = build_modified_my_stats(current_profile)
+            base_score, before_win_pct, before_my_surv, before_opp_surv = evaluate_upgrade_matchup(base_my_stats, mc_precision)
+
+            status_text.markdown("**🧭 Measuring Combat Stat Gradients (Lethality & Health per Class)...**")
+            stat_sensitivity = {"infantry": {}, "cavalry": {}, "archer": {}}
+            test_bump = 40.0
+            for r, t_name in enumerate(["infantry", "cavalry", "archer"]):
+                for col_idx, s_label in [(2, "Lethality"), (3, "Health")]:
+                    bumped_stats = np.copy(base_my_stats)
+                    bumped_stats[r, col_idx] += test_bump
+                    b_score, _, _, _ = evaluate_upgrade_matchup(bumped_stats, mc_precision)
+                    stat_sensitivity[t_name][s_label] = max(1.0, (b_score - base_score) / test_bump)
+
+            progress_bar.progress(0.25)
+
+            budget_multipliers = [1.0, 0.90, 0.80] if monotonicity_guard else [1.0]
+            best_overall_roadmap, best_final_score = [], -1e18
+            best_wallet_remainder, best_final_profile, best_piece_costs = {}, {}, {}
+
+            max_budget = {k: max(1, v) for k, v in wallet.items()}
+            stat_type_map = {"Helm": "Lethality", "Gloves": "Health", "Chest": "Health", "Boots": "Lethality"}
+
+            def calculate_normalized_efficiency(combat_gain, cost_dict, is_red_gear=False):
+                budget_used_pct = 0.0
+                for item, amount in cost_dict.items():
+                    if amount <= 0:
+                        continue
+                    pct = amount / max_budget[item]
+                    if item in ["Forgehammer", "Mithril", "Mythic Piece"] or (item == "XP" and is_red_gear):
+                        pct *= 10.0
+                    budget_used_pct += pct
+                return combat_gain / max(0.0001, budget_used_pct * 100.0)
+
+            for b_idx, budget_mod in enumerate(budget_multipliers):
+                loop_wallet = {k: int(v * budget_mod) for k, v in wallet.items()}
+                loop_state_profile = copy.deepcopy(current_profile)
+                current_roadmap = []
+                piece_costs = {t: {s: {} for s in ["Helm", "Gloves", "Chest", "Boots"]} for t in ["infantry", "cavalry", "archer"]}
+
+                iteration = 0
+                while True:
+                    iteration += 1
+                    if iteration > 3000:
+                        break
+                    if iteration % 5 == 1:
+                        status_text.markdown(f"**🔍 Budget Path {b_idx + 1}/{len(budget_multipliers)} | Step #{iteration}...**")
+
+                    candidates = []
+                    for troop in ["infantry", "cavalry", "archer"]:
+                        for slot in ["Helm", "Gloves", "Chest", "Boots"]:
+                            current_lvl = loop_state_profile[troop][slot]["lvl"]
+                            current_tier = loop_state_profile[troop][slot]["tier"]
+                            current_mastery = loop_state_profile[troop][slot]["mastery"]
+                            s_type = stat_type_map[slot]
+                            curr_stat_val = get_piece_effective_stat(current_tier, current_lvl, current_mastery)
+
+                            if current_lvl in ascension_table:
+                                req_mastery, req_mithril, req_mythic_pieces = ascension_table[current_lvl]
+                                if current_mastery >= req_mastery and loop_wallet["Mithril"] >= req_mithril and loop_wallet["Mythic Piece"] >= req_mythic_pieces:
+                                    next_tier = "Red" if (current_lvl == 100 and current_tier == "Mythic") else current_tier
+                                    stat_delta = max(0.01, get_piece_effective_stat(next_tier, current_lvl + 1, current_mastery) - curr_stat_val)
+                                    costs = {"Mithril": req_mithril, "Mythic Piece": req_mythic_pieces}
+                                    candidates.append({
+                                        "type": "hero_ascend", "troop": troop, "slot": slot, "next_tier": next_tier,
+                                        "label": f"🔺 Ascend {troop.capitalize()} {slot} past Lvl {current_lvl} gate ({next_tier})",
+                                        "cost": costs, "efficiency": calculate_normalized_efficiency(stat_delta * stat_sensitivity[troop][s_type], costs, True), "stat_delta": stat_delta
+                                    })
+                            else:
+                                req_xp = calculate_hero_gear_xp_cost(current_lvl)
+                                if req_xp > 0 and loop_wallet["XP"] >= req_xp and current_lvl < 200:
+                                    stat_delta = max(0.001, get_piece_effective_stat(current_tier, current_lvl + 1, current_mastery) - curr_stat_val)
+                                    costs = {"XP": req_xp}
+                                    candidates.append({
+                                        "type": "hero_lvl", "troop": troop, "slot": slot, "next_tier": current_tier,
+                                        "label": f"Enhance {troop.capitalize()} {slot} to Lvl {current_lvl + 1} ({current_tier})",
+                                        "cost": costs, "efficiency": calculate_normalized_efficiency(stat_delta * stat_sensitivity[troop][s_type], costs, current_lvl >= 100), "stat_delta": stat_delta
+                                    })
+
+                            if current_mastery < 20:
+                                req_hammers = (current_mastery + 1) * 10
+                                req_pieces = max(0, current_mastery - 9)
+                                if loop_wallet["Forgehammer"] >= req_hammers and loop_wallet["Mythic Piece"] >= req_pieces:
+                                    stat_delta = max(0.01, get_piece_effective_stat(current_tier, current_lvl, current_mastery + 1) - curr_stat_val)
+                                    costs = {"Forgehammer": req_hammers, "Mythic Piece": req_pieces}
+                                    candidates.append({
+                                        "type": "hero_mastery", "troop": troop, "slot": slot, "next_tier": current_tier,
+                                        "label": f"⭐ Mastery Forge {troop.capitalize()} {slot} to Star Lvl {current_mastery + 1}",
+                                        "cost": costs, "efficiency": calculate_normalized_efficiency(stat_delta * stat_sensitivity[troop][s_type], costs), "stat_delta": stat_delta
+                                    })
+
+                    if not candidates:
+                        break
+
+                    candidates.sort(key=lambda x: x["efficiency"], reverse=True)
+                    winner = candidates[0]
+                    for name, value in winner["cost"].items():
+                        if value > 0:
+                            loop_wallet[name] -= value
+                            piece_costs[winner["troop"]][winner["slot"]][name] = piece_costs[winner["troop"]][winner["slot"]].get(name, 0) + value
+
+                    if winner["type"] in ["hero_lvl", "hero_ascend"]:
+                        loop_state_profile[winner["troop"]][winner["slot"]]["lvl"] += 1
+                        loop_state_profile[winner["troop"]][winner["slot"]]["tier"] = winner["next_tier"]
+                    else:
+                        loop_state_profile[winner["troop"]][winner["slot"]]["mastery"] += 1
+
+                    current_roadmap.append(winner)
+
+                progress_bar.progress(0.25 + (0.75 * ((b_idx + 1) / len(budget_multipliers))))
+                final_score, _, _, _ = evaluate_upgrade_matchup(build_modified_my_stats(loop_state_profile), mc_precision)
+                if final_score > best_final_score:
+                    best_final_score = final_score
+                    best_overall_roadmap = current_roadmap
+                    best_wallet_remainder = loop_wallet
+                    best_final_profile = copy.deepcopy(loop_state_profile)
+                    best_piece_costs = copy.deepcopy(piece_costs)
+
+            status_text.markdown("**🏁 Running Final Before vs. After Win Probability Verification...**")
+            _, after_win_pct, after_my_surv, after_opp_surv = evaluate_upgrade_matchup(build_modified_my_stats(best_final_profile), mc_precision)
+            progress_bar.empty()
+            status_text.empty()
+
+            if best_overall_roadmap:
+                st.success(f"🎯 Exhaustive Roadmap Compiled! Executed **{len(best_overall_roadmap)} total upgrade steps**.")
+                st.markdown("### 📈 Before vs. After Upgrade Combat Impact")
+                imp_c1, imp_c2, imp_c3, imp_c4 = st.columns(4)
+                imp_c1.metric("Before Win Probability", f"{before_win_pct:.1f}%")
+                imp_c2.metric("After Win Probability", f"{after_win_pct:.1f}%", f"{after_win_pct - before_win_pct:+.1f}% Win Chance")
+                imp_c3.metric("Your Avg Survivors", f"{after_my_surv:,.0f}", f"{after_my_surv - before_my_surv:+,.0f} Troops")
+                imp_c4.metric("Rival Avg Survivors", f"{after_opp_surv:,.0f}", f"{after_opp_surv - before_opp_surv:+,.0f} Enemy Troops", delta_color="inverse")
+
+                grouped_data = []
+                for troop in ["infantry", "cavalry", "archer"]:
+                    for slot in ["Helm", "Gloves", "Chest", "Boots"]:
+                        old_s, new_s = current_profile[troop][slot], best_final_profile[troop][slot]
+                        if old_s != new_s:
+                            old_final = get_piece_effective_stat(**old_s)
+                            new_final = get_piece_effective_stat(**new_s)
+                            grouped_data.append({
+                                "Gear Piece": f"{troop.capitalize()} {slot} ({stat_type_map[slot]})",
+                                "Tier Change": f"{old_s['tier']} ➔ {new_s['tier']}" if old_s['tier'] != new_s['tier'] else "—",
+                                "Level Change": f"{old_s['lvl']} ➔ {new_s['lvl']} (+{new_s['lvl'] - old_s['lvl']})" if old_s['lvl'] != new_s['lvl'] else "—",
+                                "Mastery Change": f"{old_s['mastery']} ➔ {new_s['mastery']} (+{new_s['mastery'] - old_s['mastery']})" if old_s['mastery'] != new_s['mastery'] else "—",
+                                "Total Cost Spent": ", ".join([f"{v:,.0f} {k}" for k, v in best_piece_costs[troop][slot].items()]),
+                                "Net Stat Gain": f"+{(new_final - old_final):.2f}% {stat_type_map[slot]}"
+                            })
+
+                st.subheader("📋 Consolidated Gear Upgrade Plan")
+                st.dataframe(pd.DataFrame(grouped_data), hide_index=True, use_container_width=True)
+
+                with st.expander(f"📜 Chronological Step-by-Step Sequence ({len(best_overall_roadmap)} Steps)", expanded=False):
+                    st.dataframe(pd.DataFrame([{
+                        "Step #": idx_s, "Action": item["label"],
+                        "Stat Gain": f"+{item['stat_delta']:.2f}% {stat_type_map[item['slot']]}",
+                        "Material Cost": ", ".join([f"{v:,.0f} {k}" for k, v in item["cost"].items() if v > 0])
+                    } for idx_s, item in enumerate(best_overall_roadmap, 1)]), hide_index=True, use_container_width=True)
+
+                st.markdown("#### 👛 Remaining Asset Reserves")
+                rem_c1, rem_c2, rem_c3, rem_c4 = st.columns(4)
+                rem_c1.metric("Remaining XP", f"{best_wallet_remainder['XP']:,.0f}")
+                rem_c2.metric("Remaining Forgehammers", f"{best_wallet_remainder['Forgehammer']:,.0f}")
+                rem_c3.metric("Remaining Mithril", f"{best_wallet_remainder['Mithril']:,.0f}")
+                rem_c4.metric("Remaining Mythic Pieces", f"{best_wallet_remainder['Mythic Piece']:,.0f}")
+            else:
+                st.error("❌ Not enough materials in your inventory to afford any single valid upgrade.")
+
 # =========================================================================
     # --- TAB 2: STORE & PURCHASE PRIORITIZER (COMBAT-WEIGHTED IVS ENGINE) ---
     # =========================================================================
@@ -1358,420 +1774,6 @@ else:
                 {"Event Track": "Wavebound Voyage Charms", "Common EV": round(ev_charms_comm, 1), "Premium EV": round(ev_charms_prem, 1), "Exquisite EV": round(v_charms_exq, 1), "Mythic EV": round(v_charms_mythic, 1), "Merge Advice": "MERGE FOR EXQ/MYTHIC" if merge_prem_c > v_charms_premium else "OPEN CHESTS IMMEDIATELY"},
                 {"Event Track": "Wavebound Voyage Gov Gear", "Common EV": round(ev_gear_comm, 1), "Premium EV": round(ev_gear_prem, 1), "Exquisite EV": round(v_gear_exq, 1), "Mythic EV": round(v_gear_mythic, 1), "Merge Advice": "MERGE FOR EXQ/MYTHIC" if merge_prem_g > v_gear_premium else "OPEN CHESTS IMMEDIATELY"}
             ]).set_index("Event Track"))
-
-    # =========================================================================
-    # --- TAB 3: SURGICAL HERO GEAR OPTIMIZER ---
-    # =========================================================================
-    with tab_gear:
-        st.header("🎯 Surgical Hero Gear Optimizer")
-        st.caption("Calculates exact combat ROI for Helm, Glove, Chest, and Boot upgrades until materials are exhausted. Battle context here is shared with Charms & Governor Gear.")
-
-        ascension_table = {
-            100: [10, 0, 2],
-            120: [11, 10, 3],
-            140: [12, 20, 5],
-            160: [13, 30, 5],
-            180: [14, 40, 10]
-        }
-
-        st.markdown("### ⚔️ Battle Context & Deployment Settings")
-        role_col, prec_col = st.columns(2)
-        with role_col:
-            opt_role = st.radio(
-                "Target Optimization Strategy Role",
-                ["Rally Attacker", "Garrison Defender"],
-                horizontal=True,
-                key="g_opt_role"
-            )
-        with prec_col:
-            mc_precision = st.slider("Simulation Precision (Monte Carlo Runs)", 20, 250, 100, step=10, key="g_precision_slider")
-
-        ctx_exp1, ctx_exp2 = st.columns(2)
-
-        with ctx_exp1:
-            st.markdown("#### 🏹 Your Deployment Profile")
-            mt1, mt2 = st.columns(2)
-            my_tier = mt1.selectbox("Your Troop Tier", range(1, 12), index=9, key="g_my_tier")
-            my_tg = mt2.selectbox("Your TG Level", range(0, 9), index=5, key="g_my_tg")
-
-            my_inf = st.number_input("Your Infantry Count", min_value=0, value=92887, step=10000, key="g_my_inf")
-            my_cav = st.number_input("Your Cavalry Count", min_value=0, value=37154, step=10000, key="g_my_cav")
-            my_arc = st.number_input("Your Archer Count", min_value=0, value=55731, step=10000, key="g_my_arc")
-
-            st.markdown("**Your Active Hero Selection & Widgets**")
-            h_col1, h_col2, h_col3 = st.columns(3)
-            my_h1 = h_col1.selectbox("Infantry Hero", infantry_heroes, index=infantry_heroes.index("Zoe") if "Zoe" in infantry_heroes else 0, key="g_my_h1")
-            my_w1 = h_col1.number_input("Inf Widget", 0, 10, 10, key="g_my_w1")
-            my_h2 = h_col2.selectbox("Cavalry Hero", cavalry_heroes, index=cavalry_heroes.index("Petra") if "Petra" in cavalry_heroes else 0, key="g_my_h2")
-            my_w2 = h_col2.number_input("Cav Widget", 0, 10, 10, key="g_my_w2")
-            my_h3 = h_col3.selectbox("Archer Hero", archer_heroes, index=archer_heroes.index("Vivian") if "Vivian" in archer_heroes else 0, key="g_my_h3")
-            my_w3 = h_col3.number_input("Arc Widget", 0, 10, 10, key="g_my_w3")
-
-            with st.expander("Your Supporter / Joiner Heroes (Optional)", expanded=False):
-                mj_c1, mj_c2, mj_c3, mj_c4 = st.columns(4)
-                my_j1 = mj_c1.selectbox("Joiner 1", hero_list, index=0, key="g_my_j1")
-                my_j2 = mj_c2.selectbox("Joiner 2", hero_list, index=0, key="g_my_j2")
-                my_j3 = mj_c3.selectbox("Joiner 3", hero_list, index=0, key="g_my_j3")
-                my_j4 = mj_c4.selectbox("Joiner 4", hero_list, index=0, key="g_my_j4")
-
-            with st.expander("Your Exact Battle Report Stats", expanded=True):
-                y_c1, y_c2, y_c3 = st.columns(3)
-                with y_c1:
-                    my_ia = st.number_input("Inf Atk %", value=959.0, key="g_my_ia")
-                    my_id = st.number_input("Inf Def %", value=968.5, key="g_my_id")
-                    my_il = st.number_input("Inf Let %", value=862.5, key="g_my_il")
-                    my_ih = st.number_input("Inf HP %", value=911.9, key="g_my_ih")
-                with y_c2:
-                    my_ca = st.number_input("Cav Atk %", value=1002.1, key="g_my_ca")
-                    my_cd = st.number_input("Cav Def %", value=968.1, key="g_my_cd")
-                    my_cl = st.number_input("Cav Let %", value=796.1, key="g_my_cl")
-                    my_ch = st.number_input("Cav HP %", value=605.8, key="g_my_ch")
-                with y_c3:
-                    my_aa = st.number_input("Arc Atk %", value=1259.1, key="g_my_aa")
-                    my_ad = st.number_input("Arc Def %", value=1182.1, key="g_my_ad")
-                    my_al = st.number_input("Arc Let %", value=947.0, key="g_my_al")
-                    my_ah = st.number_input("Arc HP %", value=774.7, key="g_my_ah")
-
-        with ctx_exp2:
-            st.markdown("#### 🛡️ Rival Target Environment")
-            ot1, ot2 = st.columns(2)
-            opp_tier = ot1.selectbox("Rival Troop Tier", range(1, 12), index=9, key="g_opp_tier")
-            opp_tg = ot2.selectbox("Rival TG Level", range(0, 9), index=5, key="g_opp_tg")
-
-            opp_inf = st.number_input("Rival Infantry Count", min_value=0, value=354645, step=10000, key="g_opp_inf")
-            opp_cav = st.number_input("Rival Cavalry Count", min_value=0, value=290262, step=10000, key="g_opp_cav")
-            opp_arc = st.number_input("Rival Archer Count", min_value=0, value=582336, step=10000, key="g_opp_arc")
-
-            st.markdown("**Rival Active Hero Selection & Widgets**")
-            oh_col1, oh_col2, oh_col3 = st.columns(3)
-            opp_h1 = oh_col1.selectbox("Rival Inf Hero", infantry_heroes, index=infantry_heroes.index("Zoe") if "Zoe" in infantry_heroes else 0, key="g_opp_h1")
-            opp_w1 = oh_col1.number_input("Rival Inf W", 0, 10, 10, key="g_opp_w1")
-            opp_h2 = oh_col2.selectbox("Rival Cav Hero", cavalry_heroes, index=cavalry_heroes.index("Petra") if "Petra" in cavalry_heroes else 0, key="g_opp_h2")
-            opp_w2 = oh_col2.number_input("Rival Cav W", 0, 10, 10, key="g_opp_w2")
-            opp_h3 = oh_col3.selectbox("Rival Arc Hero", archer_heroes, index=archer_heroes.index("Marlin") if "Marlin" in archer_heroes else 0, key="g_opp_h3")
-            opp_w3 = oh_col3.number_input("Rival Arc W", 0, 10, 10, key="g_opp_w3")
-
-            with st.expander("Rival Supporter / Joiner Heroes (Optional)", expanded=False):
-                oj_c1, oj_c2, oj_c3, oj_c4 = st.columns(4)
-                opp_j1 = oj_c1.selectbox("Rival Joiner 1", hero_list, index=0, key="g_opp_j1")
-                opp_j2 = oj_c2.selectbox("Rival Joiner 2", hero_list, index=0, key="g_opp_j2")
-                opp_j3 = oj_c3.selectbox("Rival Joiner 3", hero_list, index=0, key="g_opp_j3")
-                opp_j4 = oj_c4.selectbox("Rival Joiner 4", hero_list, index=0, key="g_opp_j4")
-
-            with st.expander("Rival Exact Battle Report Stats", expanded=True):
-                o_c1, o_c2, o_c3 = st.columns(3)
-                with o_c1:
-                    opp_ia = st.number_input("Inf Atk %", value=600.7, key="g_opp_ia")
-                    opp_id = st.number_input("Inf Def %", value=555.5, key="g_opp_id")
-                    opp_il = st.number_input("Inf Let %", value=309.0, key="g_opp_il")
-                    opp_ih = st.number_input("Inf HP %", value=320.1, key="g_opp_ih")
-                with o_c2:
-                    opp_ca = st.number_input("Cav Atk %", value=631.4, key="g_opp_ca")
-                    opp_cd = st.number_input("Cav Def %", value=597.9, key="g_opp_cd")
-                    opp_cl = st.number_input("Cav Let %", value=285.0, key="g_opp_cl")
-                    opp_ch = st.number_input("Cav HP %", value=293.3, key="g_opp_ch")
-                with o_c3:
-                    opp_aa = st.number_input("Arc Atk %", value=586.3, key="g_opp_aa")
-                    opp_ad = st.number_input("Arc Def %", value=526.4, key="g_opp_ad")
-                    opp_al = st.number_input("Arc Let %", value=304.8, key="g_opp_al")
-                    opp_ah = st.number_input("Arc HP %", value=291.5, key="g_opp_ah")
-
-        st.markdown("---")
-        g_main, g_side = st.columns([2, 1])
-
-        with g_side:
-            st.markdown("### 🎒 Your Asset Inventory")
-            with st.expander("✨ Hero Gear XP Quantities", expanded=True):
-                green_books = st.number_input("10 XP Part (Green)", min_value=0, value=50, step=10, key="g_xp_green")
-                purple_books = st.number_input("100 XP Part (Purple)", min_value=0, value=15, step=5, key="g_xp_purple")
-                com_gear = st.number_input("Common Gear (10 XP)", min_value=0, value=20, key="g_xp_com")
-                uncom_gear = st.number_input("Uncommon Gear (30 XP)", min_value=0, value=10, key="g_xp_uncom")
-                rare_gear = st.number_input("Rare Gear (60 XP)", min_value=0, value=5, key="g_xp_rare")
-                epic_gear = st.number_input("Epic Gear (150 XP)", min_value=0, value=2, key="g_xp_epic")
-
-                calculated_xp_pool = (green_books * 10) + (purple_books * 100) + (com_gear * 10) + (uncom_gear * 30) + (rare_gear * 60) + (epic_gear * 150)
-                st.info(f"**Total Available XP Reservoir:** {calculated_xp_pool:,.0f} XP")
-
-            with st.expander("🔨 Mastery & Ascension Forge Assets", expanded=True):
-                inv_hammers = st.number_input("Available Forgehammers", min_value=0, value=350, key="g_inv_hammers")
-                inv_mithril = st.number_input("Available Mithril", min_value=0, value=15, key="g_inv_mithril")
-                inv_mythic_pieces = st.number_input("Available Mythic Gear Duplicates", min_value=0, value=4, key="g_inv_pieces")
-
-        with g_main:
-            st.markdown("### 🏛️ Active Structural Profiles")
-            monotonicity_guard = st.toggle("Engage Monotonicity Guard", value=True, key="g_mono_toggle")
-            st.markdown("#### Granular Hero Gear States")
-
-            def create_gear_slot_ui(slot_name, default_tier, default_lvl, default_mast, key_prefix):
-                st.markdown(f"**{slot_name}**")
-                tier = st.selectbox("Tier", ["Epic", "Mythic", "Red"], index=["Epic", "Mythic", "Red"].index(default_tier), key=f"{key_prefix}_t")
-                lvl = st.number_input("Enhance Lvl", 0, 200, default_lvl, key=f"{key_prefix}_l")
-                mast = st.number_input("Mastery", 0, 20, default_mast, key=f"{key_prefix}_m")
-                return {"tier": tier, "lvl": lvl, "mastery": mast}
-
-            with st.expander("🛡️ Infantry Hero Gear", expanded=True):
-                i_c1, i_c2, i_c3, i_c4 = st.columns(4)
-                with i_c1: inf_helm = create_gear_slot_ui("Helm (Lethality)", "Mythic", 83, 4, "g_inf_helm")
-                with i_c2: inf_gloves = create_gear_slot_ui("Gloves (Health)", "Red", 120, 11, "g_inf_gloves")
-                with i_c3: inf_chest = create_gear_slot_ui("Chest (Health)", "Mythic", 100, 7, "g_inf_chest")
-                with i_c4: inf_boots = create_gear_slot_ui("Boots (Lethality)", "Mythic", 85, 5, "g_inf_boots")
-
-            with st.expander("🏇 Cavalry Hero Gear", expanded=True):
-                c_c1, c_c2, c_c3, c_c4 = st.columns(4)
-                with c_c1: cav_helm = create_gear_slot_ui("Helm (Lethality)", "Mythic", 87, 5, "g_cav_helm")
-                with c_c2: cav_gloves = create_gear_slot_ui("Gloves (Health)", "Mythic", 48, 1, "g_cav_gloves")
-                with c_c3: cav_chest = create_gear_slot_ui("Chest (Health)", "Mythic", 48, 1, "g_cav_chest")
-                with c_c4: cav_boots = create_gear_slot_ui("Boots (Lethality)", "Mythic", 87, 5, "g_cav_boots")
-
-            with st.expander("🏹 Archer Hero Gear", expanded=True):
-                a_c1, a_c2, a_c3, a_c4 = st.columns(4)
-                with a_c1: arc_helm = create_gear_slot_ui("Helm (Lethality)", "Mythic", 84, 5, "g_arc_helm")
-                with a_c2: arc_gloves = create_gear_slot_ui("Gloves (Health)", "Mythic", 61, 2, "g_arc_gloves")
-                with a_c3: arc_chest = create_gear_slot_ui("Chest (Health)", "Mythic", 61, 2, "g_arc_chest")
-                with a_c4: arc_boots = create_gear_slot_ui("Boots (Lethality)", "Mythic", 87, 5, "g_arc_boots")
-
-            st.markdown("---")
-
-        # Shared matchup evaluator used by Hero Gear, Charms, and Governor Gear
-        def evaluate_upgrade_matchup(my_stats_matrix, runs):
-            opp_stats_matrix = np.array([
-                [opp_ia, opp_id, opp_il, opp_ih],
-                [opp_ca, opp_cd, opp_cl, opp_ch],
-                [opp_aa, opp_ad, opp_al, opp_ah]
-            ], dtype=float)
-
-            my_march = TroopSide(
-                [my_inf, my_cav, my_arc], my_stats_matrix,
-                [my_h1, my_h2, my_h3], [my_j1, my_j2, my_j3, my_j4],
-                my_tier, my_tg, [my_w1, my_w2, my_w3, 0, 0, 0, 0]
-            )
-            opp_march = TroopSide(
-                [opp_inf, opp_cav, opp_arc], opp_stats_matrix,
-                [opp_h1, opp_h2, opp_h3], [opp_j1, opp_j2, opp_j3, opp_j4],
-                opp_tier, opp_tg, [opp_w1, opp_w2, opp_w3, 0, 0, 0, 0]
-            )
-
-            attacker_side = my_march if opt_role == "Rally Attacker" else opp_march
-            defender_side = opp_march if opt_role == "Rally Attacker" else my_march
-
-            wins = 0
-            my_surv_total = 0.0
-            opp_surv_total = 0.0
-
-            for _ in range(runs):
-                final_g, logs = kingshot_multirally_sim2([attacker_side.clone()], defender_side.clone())
-                att_rem = float(np.sum(logs[0]['attacker_surviving']))
-                def_rem = float(np.sum(final_g.troops))
-
-                if opt_role == "Rally Attacker":
-                    my_surv_total += att_rem
-                    opp_surv_total += def_rem
-                    if def_rem <= 0:
-                        wins += 1
-                else:
-                    my_surv_total += def_rem
-                    opp_surv_total += att_rem
-                    if def_rem > 0:
-                        wins += 1
-
-            win_prob_pct = (wins / float(runs)) * 100.0
-            avg_my_surv = my_surv_total / float(runs)
-            avg_opp_surv = opp_surv_total / float(runs)
-            combat_score = (win_prob_pct * 500.0) + avg_my_surv - avg_opp_surv
-            return combat_score, win_prob_pct, avg_my_surv, avg_opp_surv
-
-        if st.button("🚀 Execute Exhaustive Hero Gear Optimization Pass", type="primary", use_container_width=True, key="g_run_pass_btn"):
-            progress_bar = st.progress(0)
-            status_text = st.empty()
-
-            current_profile = {
-                "infantry": {"Helm": inf_helm, "Gloves": inf_gloves, "Chest": inf_chest, "Boots": inf_boots},
-                "cavalry": {"Helm": cav_helm, "Gloves": cav_gloves, "Chest": cav_chest, "Boots": cav_boots},
-                "archer": {"Helm": arc_helm, "Gloves": arc_gloves, "Chest": arc_chest, "Boots": arc_boots}
-            }
-            wallet = {"XP": calculated_xp_pool, "Forgehammer": inv_hammers, "Mithril": inv_mithril, "Mythic Piece": inv_mythic_pieces}
-
-            def get_piece_effective_stat(tier, lvl, mastery):
-                return (get_hero_gear_stat(tier, lvl) * 100.0) * (1.0 + (mastery * 0.10))
-
-            def build_modified_my_stats(profile_state):
-                my_stats_matrix = np.array([[my_ia, my_id, my_il, my_ih], [my_ca, my_cd, my_cl, my_ch], [my_aa, my_ad, my_al, my_ah]], dtype=float)
-                for r, troop in enumerate(["infantry", "cavalry", "archer"]):
-                    curr_leth = get_piece_effective_stat(**current_profile[troop]["Helm"]) + get_piece_effective_stat(**current_profile[troop]["Boots"])
-                    test_leth = get_piece_effective_stat(**profile_state[troop]["Helm"]) + get_piece_effective_stat(**profile_state[troop]["Boots"])
-                    my_stats_matrix[r, 2] += (test_leth - curr_leth)
-
-                    curr_hp = get_piece_effective_stat(**current_profile[troop]["Gloves"]) + get_piece_effective_stat(**current_profile[troop]["Chest"])
-                    test_hp = get_piece_effective_stat(**profile_state[troop]["Gloves"]) + get_piece_effective_stat(**profile_state[troop]["Chest"])
-                    my_stats_matrix[r, 3] += (test_hp - curr_hp)
-                return my_stats_matrix
-
-            status_text.markdown("**📊 Evaluating Baseline Matchup (Before Upgrades)...**")
-            base_my_stats = build_modified_my_stats(current_profile)
-            base_score, before_win_pct, before_my_surv, before_opp_surv = evaluate_upgrade_matchup(base_my_stats, mc_precision)
-
-            status_text.markdown("**🧭 Measuring Combat Stat Gradients (Lethality & Health per Class)...**")
-            stat_sensitivity = {"infantry": {}, "cavalry": {}, "archer": {}}
-            test_bump = 40.0
-            for r, t_name in enumerate(["infantry", "cavalry", "archer"]):
-                for col_idx, s_label in [(2, "Lethality"), (3, "Health")]:
-                    bumped_stats = np.copy(base_my_stats)
-                    bumped_stats[r, col_idx] += test_bump
-                    b_score, _, _, _ = evaluate_upgrade_matchup(bumped_stats, mc_precision)
-                    stat_sensitivity[t_name][s_label] = max(1.0, (b_score - base_score) / test_bump)
-
-            progress_bar.progress(0.25)
-
-            budget_multipliers = [1.0, 0.90, 0.80] if monotonicity_guard else [1.0]
-            best_overall_roadmap, best_final_score = [], -1e18
-            best_wallet_remainder, best_final_profile, best_piece_costs = {}, {}, {}
-
-            max_budget = {k: max(1, v) for k, v in wallet.items()}
-            stat_type_map = {"Helm": "Lethality", "Gloves": "Health", "Chest": "Health", "Boots": "Lethality"}
-
-            def calculate_normalized_efficiency(combat_gain, cost_dict, is_red_gear=False):
-                budget_used_pct = 0.0
-                for item, amount in cost_dict.items():
-                    if amount <= 0:
-                        continue
-                    pct = amount / max_budget[item]
-                    if item in ["Forgehammer", "Mithril", "Mythic Piece"] or (item == "XP" and is_red_gear):
-                        pct *= 10.0
-                    budget_used_pct += pct
-                return combat_gain / max(0.0001, budget_used_pct * 100.0)
-
-            for b_idx, budget_mod in enumerate(budget_multipliers):
-                loop_wallet = {k: int(v * budget_mod) for k, v in wallet.items()}
-                loop_state_profile = copy.deepcopy(current_profile)
-                current_roadmap = []
-                piece_costs = {t: {s: {} for s in ["Helm", "Gloves", "Chest", "Boots"]} for t in ["infantry", "cavalry", "archer"]}
-
-                iteration = 0
-                while True:
-                    iteration += 1
-                    if iteration > 3000:
-                        break
-                    if iteration % 5 == 1:
-                        status_text.markdown(f"**🔍 Budget Path {b_idx + 1}/{len(budget_multipliers)} | Step #{iteration}...**")
-
-                    candidates = []
-                    for troop in ["infantry", "cavalry", "archer"]:
-                        for slot in ["Helm", "Gloves", "Chest", "Boots"]:
-                            current_lvl = loop_state_profile[troop][slot]["lvl"]
-                            current_tier = loop_state_profile[troop][slot]["tier"]
-                            current_mastery = loop_state_profile[troop][slot]["mastery"]
-                            s_type = stat_type_map[slot]
-                            curr_stat_val = get_piece_effective_stat(current_tier, current_lvl, current_mastery)
-
-                            if current_lvl in ascension_table:
-                                req_mastery, req_mithril, req_mythic_pieces = ascension_table[current_lvl]
-                                if current_mastery >= req_mastery and loop_wallet["Mithril"] >= req_mithril and loop_wallet["Mythic Piece"] >= req_mythic_pieces:
-                                    next_tier = "Red" if (current_lvl == 100 and current_tier == "Mythic") else current_tier
-                                    stat_delta = max(0.01, get_piece_effective_stat(next_tier, current_lvl + 1, current_mastery) - curr_stat_val)
-                                    costs = {"Mithril": req_mithril, "Mythic Piece": req_mythic_pieces}
-                                    candidates.append({
-                                        "type": "hero_ascend", "troop": troop, "slot": slot, "next_tier": next_tier,
-                                        "label": f"🔺 Ascend {troop.capitalize()} {slot} past Lvl {current_lvl} gate ({next_tier})",
-                                        "cost": costs, "efficiency": calculate_normalized_efficiency(stat_delta * stat_sensitivity[troop][s_type], costs, True), "stat_delta": stat_delta
-                                    })
-                            else:
-                                req_xp = calculate_hero_gear_xp_cost(current_lvl)
-                                if req_xp > 0 and loop_wallet["XP"] >= req_xp and current_lvl < 200:
-                                    stat_delta = max(0.001, get_piece_effective_stat(current_tier, current_lvl + 1, current_mastery) - curr_stat_val)
-                                    costs = {"XP": req_xp}
-                                    candidates.append({
-                                        "type": "hero_lvl", "troop": troop, "slot": slot, "next_tier": current_tier,
-                                        "label": f"Enhance {troop.capitalize()} {slot} to Lvl {current_lvl + 1} ({current_tier})",
-                                        "cost": costs, "efficiency": calculate_normalized_efficiency(stat_delta * stat_sensitivity[troop][s_type], costs, current_lvl >= 100), "stat_delta": stat_delta
-                                    })
-
-                            if current_mastery < 20:
-                                req_hammers = (current_mastery + 1) * 10
-                                req_pieces = max(0, current_mastery - 9)
-                                if loop_wallet["Forgehammer"] >= req_hammers and loop_wallet["Mythic Piece"] >= req_pieces:
-                                    stat_delta = max(0.01, get_piece_effective_stat(current_tier, current_lvl, current_mastery + 1) - curr_stat_val)
-                                    costs = {"Forgehammer": req_hammers, "Mythic Piece": req_pieces}
-                                    candidates.append({
-                                        "type": "hero_mastery", "troop": troop, "slot": slot, "next_tier": current_tier,
-                                        "label": f"⭐ Mastery Forge {troop.capitalize()} {slot} to Star Lvl {current_mastery + 1}",
-                                        "cost": costs, "efficiency": calculate_normalized_efficiency(stat_delta * stat_sensitivity[troop][s_type], costs), "stat_delta": stat_delta
-                                    })
-
-                    if not candidates:
-                        break
-
-                    candidates.sort(key=lambda x: x["efficiency"], reverse=True)
-                    winner = candidates[0]
-                    for name, value in winner["cost"].items():
-                        if value > 0:
-                            loop_wallet[name] -= value
-                            piece_costs[winner["troop"]][winner["slot"]][name] = piece_costs[winner["troop"]][winner["slot"]].get(name, 0) + value
-
-                    if winner["type"] in ["hero_lvl", "hero_ascend"]:
-                        loop_state_profile[winner["troop"]][winner["slot"]]["lvl"] += 1
-                        loop_state_profile[winner["troop"]][winner["slot"]]["tier"] = winner["next_tier"]
-                    else:
-                        loop_state_profile[winner["troop"]][winner["slot"]]["mastery"] += 1
-
-                    current_roadmap.append(winner)
-
-                progress_bar.progress(0.25 + (0.75 * ((b_idx + 1) / len(budget_multipliers))))
-                final_score, _, _, _ = evaluate_upgrade_matchup(build_modified_my_stats(loop_state_profile), mc_precision)
-                if final_score > best_final_score:
-                    best_final_score = final_score
-                    best_overall_roadmap = current_roadmap
-                    best_wallet_remainder = loop_wallet
-                    best_final_profile = copy.deepcopy(loop_state_profile)
-                    best_piece_costs = copy.deepcopy(piece_costs)
-
-            status_text.markdown("**🏁 Running Final Before vs. After Win Probability Verification...**")
-            _, after_win_pct, after_my_surv, after_opp_surv = evaluate_upgrade_matchup(build_modified_my_stats(best_final_profile), mc_precision)
-            progress_bar.empty()
-            status_text.empty()
-
-            if best_overall_roadmap:
-                st.success(f"🎯 Exhaustive Roadmap Compiled! Executed **{len(best_overall_roadmap)} total upgrade steps**.")
-                st.markdown("### 📈 Before vs. After Upgrade Combat Impact")
-                imp_c1, imp_c2, imp_c3, imp_c4 = st.columns(4)
-                imp_c1.metric("Before Win Probability", f"{before_win_pct:.1f}%")
-                imp_c2.metric("After Win Probability", f"{after_win_pct:.1f}%", f"{after_win_pct - before_win_pct:+.1f}% Win Chance")
-                imp_c3.metric("Your Avg Survivors", f"{after_my_surv:,.0f}", f"{after_my_surv - before_my_surv:+,.0f} Troops")
-                imp_c4.metric("Rival Avg Survivors", f"{after_opp_surv:,.0f}", f"{after_opp_surv - before_opp_surv:+,.0f} Enemy Troops", delta_color="inverse")
-
-                grouped_data = []
-                for troop in ["infantry", "cavalry", "archer"]:
-                    for slot in ["Helm", "Gloves", "Chest", "Boots"]:
-                        old_s, new_s = current_profile[troop][slot], best_final_profile[troop][slot]
-                        if old_s != new_s:
-                            old_final = get_piece_effective_stat(**old_s)
-                            new_final = get_piece_effective_stat(**new_s)
-                            grouped_data.append({
-                                "Gear Piece": f"{troop.capitalize()} {slot} ({stat_type_map[slot]})",
-                                "Tier Change": f"{old_s['tier']} ➔ {new_s['tier']}" if old_s['tier'] != new_s['tier'] else "—",
-                                "Level Change": f"{old_s['lvl']} ➔ {new_s['lvl']} (+{new_s['lvl'] - old_s['lvl']})" if old_s['lvl'] != new_s['lvl'] else "—",
-                                "Mastery Change": f"{old_s['mastery']} ➔ {new_s['mastery']} (+{new_s['mastery'] - old_s['mastery']})" if old_s['mastery'] != new_s['mastery'] else "—",
-                                "Total Cost Spent": ", ".join([f"{v:,.0f} {k}" for k, v in best_piece_costs[troop][slot].items()]),
-                                "Net Stat Gain": f"+{(new_final - old_final):.2f}% {stat_type_map[slot]}"
-                            })
-
-                st.subheader("📋 Consolidated Gear Upgrade Plan")
-                st.dataframe(pd.DataFrame(grouped_data), hide_index=True, use_container_width=True)
-
-                with st.expander(f"📜 Chronological Step-by-Step Sequence ({len(best_overall_roadmap)} Steps)", expanded=False):
-                    st.dataframe(pd.DataFrame([{
-                        "Step #": idx_s, "Action": item["label"],
-                        "Stat Gain": f"+{item['stat_delta']:.2f}% {stat_type_map[item['slot']]}",
-                        "Material Cost": ", ".join([f"{v:,.0f} {k}" for k, v in item["cost"].items() if v > 0])
-                    } for idx_s, item in enumerate(best_overall_roadmap, 1)]), hide_index=True, use_container_width=True)
-
-                st.markdown("#### 👛 Remaining Asset Reserves")
-                rem_c1, rem_c2, rem_c3, rem_c4 = st.columns(4)
-                rem_c1.metric("Remaining XP", f"{best_wallet_remainder['XP']:,.0f}")
-                rem_c2.metric("Remaining Forgehammers", f"{best_wallet_remainder['Forgehammer']:,.0f}")
-                rem_c3.metric("Remaining Mithril", f"{best_wallet_remainder['Mithril']:,.0f}")
-                rem_c4.metric("Remaining Mythic Pieces", f"{best_wallet_remainder['Mythic Piece']:,.0f}")
-            else:
-                st.error("❌ Not enough materials in your inventory to afford any single valid upgrade.")
 
     # =========================================================================
     # --- TAB 4: SURGICAL CHARMS OPTIMIZER ---
