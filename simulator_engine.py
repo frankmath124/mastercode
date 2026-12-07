@@ -86,13 +86,13 @@ def load_hero_db():
     db['Saul'] = {'skill1': {'type': 'none'}, 'skill2': {'type': 'dmg_reduction', 'val': 0.0}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}}
     db['Jabel'] = {'skill1': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg_reduction', 'val': 0.40}, 'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
     
-    db['Zoe'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.40}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.10}}
-    db['Marlin'] = {'skill1': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50}, 'skill2': {'type': 'proc', 'chance': 0.20, 'effect': 'enemy_leth_down', 'val': 0.50, 'duration': 2}, 'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
+    db['Zoe'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.40}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'zoe_amp'}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.10}}
+    db['Marlin'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50}, 'skill2': {'type': 'proc', 'chance': 0.20, 'effect': 'enemy_leth_down', 'val': 0.50, 'duration': 2, 'per_troop_type': True, 'unique_id': 'marlin_rumhead'}, 'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
     db['Hilde'] = {'skill1': {'type': 'none'}, 'skill2': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 1.00}, 'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'dodge', 'val': 0.05}}
     
-    db['Petra'] = {'skill1': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50}, 'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'none'}, 'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg_reduction', 'val': 0.50}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'atk', 'val': 0.15}}
+    db['Petra'] = {'skill1': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'petra_curse'}, 'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'none'}, 'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg_reduction', 'val': 0.50}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'atk', 'val': 0.15}}
     db['Eric'] = {'skill1': {'type': 'none'}, 'skill2': {'type': 'dmg_reduction', 'val': 0.20}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}}
-    db['Jaegar'] = {'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40}, 'skill2': {'type': 'proc', 'chance': 0.20, 'effect': 'enemy_leth_down', 'val': 0.50, 'duration': 2}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'health', 'val': 0.15}}
+    db['Jaegar'] = {'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40, 'duration': 3, 'unique_id': 'jaeger_tempest'}, 'skill2': {'type': 'proc', 'chance': 0.20, 'effect': 'enemy_leth_down', 'val': 0.50, 'duration': 2, 'per_troop_type': True, 'unique_id': 'jaeger_resistance'}, 'skill3':{'type': 'static', 'stat': 'hp', 'val': 0.25}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'health', 'val': 0.15}}
     
     db['Alcar'] = {'skill1': {'type': 'timed_shield', 'interval': 5, 'duration': 2, 'val': 0.70, 'targets': [0, 2]}, 'skill2': {'type': 'class_dmg_buff', 'buffs': [1.00, 0.10, 0.10]}, 'skill3': [{'type': 'class_dmg_buff', 'buffs': [0.60, 0.0, 0.0]}, {'type': 'enemy_taken_up', 'val': 0.25}], 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}}
     db['Rosa'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50}, 'skill2': {'type': 'enemy_dmg_down', 'val': 0.20}, 'skill3': {'type': 'class_atk_buff', 'target_class': 2, 'val': 0.30}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
@@ -101,10 +101,10 @@ def load_hero_db():
     # Previous Gen 5 Additions
     db['Long Fei'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 1.00}, 'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}}
     db['Vivian'] = {'skill1': {'type': 'enemy_taken_up', 'val': 0.25}, 'skill2': [{'type': 'periodic_proc', 'interval': 2, 'effect': 'dmg', 'val': 1.00}, {'type': 'periodic_proc', 'interval': 2, 'effect': 'enemy_taken_up', 'val': 0.15}], 'skill3': {'type': 'periodic_proc', 'interval': 2, 'target_class': 2, 'effect': 'dmg', 'val': 0.60}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'defense', 'val': 0.15}}
-    db['Thrud'] = {'skill1': [{'type': 'dmg_reduction', 'val': 0.15}, {'type': 'class_dmg_buff', 'buffs': [0.15, 0.0, 0.15]}], 'skill2': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 1.00}, 'skill3': [{'type': 'periodic_proc', 'interval': 2, 'effect': 'dmg', 'val': 0.25}, {'type': 'periodic_proc', 'interval': 2, 'effect': 'dmg_reduction', 'val': 0.25, 'duration': 2}], 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
+    db['Thrud'] = {'skill1': [{'type': 'dmg_reduction', 'val': 0.15}, {'type': 'class_dmg_buff', 'buffs': [0.15, 0.0, 0.15]}], 'skill2': {'type': 'proc', 'chance': 0.20, 'target_class': 1, 'effect': 'dmg', 'val': 1.00}, 'skill3': [{'type': 'periodic_proc', 'interval': 2, 'effect': 'dmg', 'val': 0.25}, {'type': 'periodic_proc', 'interval': 2, 'effect': 'dmg_reduction', 'val': 0.25, 'duration': 2}], 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
 
     # --- NEW HEROES: SOPHIE, TRITON, YANG ---
-    db['Sophie'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50}, 'skill2': {'type': 'periodic_proc', 'interval': 2, 'target_class': 1, 'effect': 'dmg', 'val': 2.00},'skill3': {'type': 'enemy_taken_up', 'val': 0.75}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
+    db['Sophie'] = {'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50}, 'skill2': {'type': 'proc', 'chance': 0.40, 'target_class': 2, 'effect': 'dmg', 'val': 1.00}, 'skill3': {'type': 'enemy_taken_up', 'val': 0.75}, 'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}}
     db['Triton'] = {'skill1': {'type': 'defense', 'val': 0.25},'skill2': {'type': 'dmg', 'val': 0.30},'skill3': {'type': 'class_dmg_buff', 'buffs': [0.20, 0.30, 0.30]},'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}}
     db['Yang'] = {'skill1': {'type': 'periodic_proc', 'interval': 2, 'effect': 'dmg', 'val': 1.00},'skill2': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 1.00},'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15} }
 
@@ -126,6 +126,8 @@ class SideCombatState:
         self.base_dmg_reduction = 1.0
         self.class_atk_mod = np.ones(3)
         self.class_dmg_up = np.zeros(3)
+        self.active_timed_effects = []
+        self.enemy_att_mult = 1.0
 
     def register_skills_from_hero(self, hero_dict):
         if not hero_dict: return
@@ -160,36 +162,86 @@ class SideCombatState:
         elif stype in ['proc', 'periodic_proc', 'timed_shield']:
             self.procs.append(skill)
 
-    def roll_round_procs(self, round_idx):
+    def roll_round_procs(self, round_idx, alive_classes=3):
         round_dmg_bonus = 1.0
         class_dmg_bonus = np.zeros(3)
         enemy_taken_bonus = self.base_enemy_taken_up
         round_reduct = self.base_dmg_reduction
-        
+        self.enemy_att_mult = 1.0
+
+        # Keep only timed effects that haven't expired yet
+        self.active_timed_effects = [
+            eff for eff in self.active_timed_effects if eff['expires_after'] >= round_idx
+        ]
+        applied_uniques = set()
+
         for proc in self.procs:
             ptype = proc.get('type')
             triggered = False
-            
-            if ptype == 'proc' and np.random.rand() < proc.get('chance', 0.0):
-                triggered = True
+
+            if ptype == 'proc':
+                base_chance = proc.get('chance', 0.0)
+                if proc.get('per_troop_type', False) and alive_classes > 0:
+                    eff_chance = 1.0 - ((1.0 - base_chance) ** alive_classes)
+                else:
+                    eff_chance = base_chance
+                if np.random.rand() < eff_chance:
+                    triggered = True
             elif ptype == 'periodic_proc' and (round_idx % proc.get('interval', 2) == 0):
                 triggered = True
-                
+
             if triggered:
-                eff = proc.get('effect')
-                val = proc.get('val', 0.0)
-                t_class = proc.get('target_class', None)
-                
-                if eff in ['dmg', 'double_strike']:
-                    if t_class is not None:
-                        class_dmg_bonus[t_class] += val
-                    else:
-                        round_dmg_bonus += val
-                elif eff == 'enemy_taken_up':
-                    enemy_taken_bonus += val
-                elif eff == 'dmg_reduction':
-                    round_reduct *= max(0.0, 1.0 - val)
-                    
+                uid = proc.get('unique_id')
+                duration = proc.get('duration', 1)
+
+                if duration > 1:
+                    # Refresh or insert multi-turn buff/debuff without double-stacking
+                    key = uid if uid else id(proc)
+                    self.active_timed_effects = [e for e in self.active_timed_effects if e['key'] != key]
+                    self.active_timed_effects.append({
+                        'key': key,
+                        'effect': proc.get('effect'),
+                        'val': proc.get('val', 0.0),
+                        'target_class': proc.get('target_class', None),
+                        'expires_after': round_idx + duration - 1
+                    })
+                else:
+                    if uid:
+                        if uid in applied_uniques:
+                            continue
+                        applied_uniques.add(uid)
+                    eff = proc.get('effect')
+                    val = proc.get('val', 0.0)
+                    t_class = proc.get('target_class', None)
+                    if eff in ['dmg', 'double_strike']:
+                        if t_class is not None:
+                            class_dmg_bonus[t_class] += val
+                        else:
+                            round_dmg_bonus += val
+                    elif eff == 'enemy_taken_up':
+                        enemy_taken_bonus += val
+                    elif eff == 'dmg_reduction':
+                        round_reduct *= max(0.0, 1.0 - val)
+                    elif eff in ['enemy_leth_down', 'enemy_atk_down']:
+                        self.enemy_att_mult *= max(0.0, 1.0 - val)
+
+        # Apply all currently active multi-turn buffs/debuffs
+        for active in self.active_timed_effects:
+            eff = active['effect']
+            val = active['val']
+            t_class = active['target_class']
+            if eff in ['dmg', 'double_strike']:
+                if t_class is not None:
+                    class_dmg_bonus[t_class] += val
+                else:
+                    round_dmg_bonus += val
+            elif eff == 'enemy_taken_up':
+                enemy_taken_bonus += val
+            elif eff == 'dmg_reduction':
+                round_reduct *= max(0.0, 1.0 - val)
+            elif eff in ['enemy_leth_down', 'enemy_atk_down']:
+                self.enemy_att_mult *= max(0.0, 1.0 - val)
+
         return round_dmg_bonus, class_dmg_bonus, enemy_taken_bonus, round_reduct
     
 def apply_tg_troop_skills(attacker_idx, target_idx, att_tg, def_tg, base_dmg):
@@ -302,8 +354,9 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
             d_front = d_alive[0]
             a_front = a_alive[0]
 
-            a_dmg_bonus, a_class_dmg, a_taken_bonus, a_reduct = a_state.roll_round_procs(r)
-            d_dmg_bonus, d_class_dmg, d_taken_bonus, d_reduct = d_state.roll_round_procs(r)
+            # Pass the number of living troop classes (len(a_alive) / len(d_alive))
+            a_dmg_bonus, a_class_dmg, a_taken_bonus, a_reduct = a_state.roll_round_procs(r, len(a_alive))  # <-- UPDATED
+            d_dmg_bonus, d_class_dmg, d_taken_bonus, d_reduct = d_state.roll_round_procs(r, len(d_alive))  # <-- UPDATED
 
             for idx in range(3):
                 if np.sum(a_troops) <= 0 or np.sum(d_troops) <= 0:
@@ -317,11 +370,11 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                     army_factor_a = math.sqrt(a_troops[idx] * army_min)
                     type_bonus_a = counter_matrix[idx, d_target]
                     class_mult_a = 1.0 + a_state.class_dmg_up[idx] + a_class_dmg[idx]
-                    total_dmg_mult_a = a_dmg_bonus * class_mult_a * (1.0 + d_taken_bonus)
+                    total_dmg_mult_a = a_dmg_bonus * class_mult_a * (1.0 + a_taken_bonus)  # <-- FIXED (was d_taken_bonus)
 
                     dmg_a = (army_factor_a * (a_att_power[idx] / d_def_pool[d_target]) * type_bonus_a * total_dmg_mult_a) / 100.0
-                    dmg_a *= d_reduct
-                    dmg_a = apply_tg_troop_skills(idx, d_target, attacker.tg_level, current_garrison.tg_level, dmg_a)  # <-- ADD THIS
+                    dmg_a *= d_reduct*d_state.enemy_att_mult
+                    dmg_a = apply_tg_troop_skills(idx, d_target, attacker.tg_level, current_garrison.tg_level, dmg_a)
                     if np.random.rand() < d_state.dodge: dmg_a *= 0.5
                     d_troops[d_target] = max(0.0, d_troops[d_target] - math.ceil(dmg_a))
 
@@ -337,11 +390,11 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                     army_factor_d = math.sqrt(d_troops[idx] * army_min)
                     type_bonus_d = counter_matrix[idx, a_target]
                     class_mult_d = 1.0 + d_state.class_dmg_up[idx] + d_class_dmg[idx]
-                    total_dmg_mult_d = d_dmg_bonus * class_mult_d * (1.0 + a_taken_bonus)
+                    total_dmg_mult_d = d_dmg_bonus * class_mult_d * (1.0 + d_taken_bonus)  # <-- FIXED (was a_taken_bonus)
 
                     dmg_d = (army_factor_d * (d_att_power[idx] / a_def_pool[a_target]) * type_bonus_d * total_dmg_mult_d) / 100.0
-                    dmg_d *= a_reduct
-                    dmg_d = apply_tg_troop_skills(idx, a_target, current_garrison.tg_level, attacker.tg_level, dmg_d)  # <-- ADD THIS
+                    dmg_d *= a_reduct*a_state.enemy_att_mult
+                    dmg_d = apply_tg_troop_skills(idx, a_target, current_garrison.tg_level, attacker.tg_level, dmg_d)
                     if np.random.rand() < a_state.dodge: dmg_d *= 0.5
                     a_troops[a_target] = max(0.0, a_troops[a_target] - math.ceil(dmg_d))
 
