@@ -1342,7 +1342,422 @@ else:
             else:
                 st.error("❌ Not enough materials in your inventory to afford any single valid upgrade.")
 
-# =========================================================================
+
+    # =========================================================================
+    # --- TAB 4: SURGICAL CHARMS OPTIMIZER ---
+    # =========================================================================
+    with tab_charms:
+        st.header("⚡ Surgical Charms Optimizer")
+        st.caption("Uses your active Battle Context from the Hero Gear tab (syncable in 1 click from Battle Sim).")
+        charm_atlas = load_charm_cost_atlas()
+
+        c_main, c_side = st.columns([2, 1])
+        with c_side:
+            st.markdown("### 🎒 Charm Asset Inventory")
+            inv_guides = st.number_input("Available Charm Guides", min_value=0, value=2500, step=100, key="ch_inv_guides")
+            inv_designs = st.number_input("Available Charm Designs", min_value=0, value=300, step=25, key="ch_inv_designs")
+            st.markdown("---")
+            ch_precision = st.slider("Monte Carlo Pass Precision", 20, 250, 100, step=10, key="ch_precision_slider")
+
+        with c_main:
+            st.markdown("### 🔮 Current Charm Levels (0 - 22)")
+            ch_col1, ch_col2, ch_col3 = st.columns(3)
+            current_charms = {"infantry": [], "cavalry": [], "archer": []}
+
+            with ch_col1:
+                st.markdown("#### 🛡️ Infantry Charms")
+                for i in range(6):
+                    current_charms["infantry"].append(st.number_input(f"Infantry Slot #{i+1}", 0, 22, 5, 1, key=f"ch_inf_{i}"))
+            with ch_col2:
+                st.markdown("#### 🏇 Cavalry Charms")
+                for i in range(6):
+                    current_charms["cavalry"].append(st.number_input(f"Cavalry Slot #{i+1}", 0, 22, 4, 1, key=f"ch_cav_{i}"))
+            with ch_col3:
+                st.markdown("#### 🏹 Archer Charms")
+                for i in range(6):
+                    current_charms["archer"].append(st.number_input(f"Archer Slot #{i+1}", 0, 22, 4, 1, key=f"ch_arc_{i}"))
+
+            st.markdown("---")
+            if st.button("🚀 Execute Exhaustive Charms Optimization", type="primary", use_container_width=True, key="ch_run_btn"):
+                ch_progress = st.progress(0)
+                ch_status = st.empty()
+
+                ch_wallet = {"Guides": inv_guides, "Designs": inv_designs}
+                running_charms = copy.deepcopy(current_charms)
+                starting_levels = copy.deepcopy(current_charms)
+                charms_roadmap = []
+                accumulated_gains = {t: [0.0] * 6 for t in ["infantry", "cavalry", "archer"]}
+                accumulated_costs = {t: [{"Guides": 0, "Designs": 0} for _ in range(6)] for t in ["infantry", "cavalry", "archer"]}
+
+                def get_class_charm_total_pct(charm_list):
+                    return sum(sum(charm_atlas["deltas"][:lvl + 1]) for lvl in charm_list)
+
+                def build_charm_modified_my_stats(charm_state):
+                    my_stats_matrix = np.array([[my_ia, my_id, my_il, my_ih], [my_ca, my_cd, my_cl, my_ch], [my_aa, my_ad, my_al, my_ah]], dtype=float)
+                    for r, troop in enumerate(["infantry", "cavalry", "archer"]):
+                        delta_pct = get_class_charm_total_pct(charm_state[troop]) - get_class_charm_total_pct(starting_levels[troop])
+                        my_stats_matrix[r, 2] += delta_pct
+                        my_stats_matrix[r, 3] += delta_pct
+                    return my_stats_matrix
+
+                ch_status.markdown("**📊 Evaluating Baseline Matchup...**")
+                base_my_stats = build_charm_modified_my_stats(starting_levels)
+                base_score, ch_before_win, ch_before_my_surv, ch_before_opp_surv = evaluate_upgrade_matchup(base_my_stats, ch_precision)
+                ch_progress.progress(0.20)
+
+                charm_class_sensitivity = {}
+                test_bump = 40.0
+                for r, t_name in enumerate(["infantry", "cavalry", "archer"]):
+                    bumped = np.copy(base_my_stats)
+                    bumped[r, 2] += test_bump
+                    bumped[r, 3] += test_bump
+                    b_score, _, _, _ = evaluate_upgrade_matchup(bumped, ch_precision)
+                    charm_class_sensitivity[t_name] = max(1.0, (b_score - base_score) / test_bump)
+                    ch_progress.progress(0.20 + (0.15 * (r + 1)))
+
+                action_step = 0
+                while action_step < 1000:
+                    action_step += 1
+                    candidates = []
+                    w_guides = 1.0 / (max(1, ch_wallet["Guides"]) ** 2)
+                    w_designs = 1.0 / (max(1, ch_wallet["Designs"]) ** 2)
+
+                    for troop in ["infantry", "cavalry", "archer"]:
+                        for slot_idx, current_lvl in enumerate(running_charms[troop]):
+                            if current_lvl >= 22:
+                                continue
+                            target_lvl = current_lvl + 1
+                            req_g = charm_atlas["guides"][target_lvl]
+                            req_d = charm_atlas["designs"][target_lvl]
+                            if ch_wallet["Guides"] >= req_g and ch_wallet["Designs"] >= req_d and (req_g > 0 or req_d > 0):
+                                stat_delta = max(0.001, charm_atlas["deltas"][target_lvl])
+                                eff = (stat_delta * charm_class_sensitivity[troop]) / max(1e-12, (req_g * w_guides) + (req_d * w_designs))
+                                candidates.append({
+                                    "troop": troop, "slot": slot_idx, "from_lvl": current_lvl, "next_lvl": target_lvl,
+                                    "cost_g": req_g, "cost_d": req_d, "stat_delta": stat_delta, "efficiency": eff
+                                })
+
+                    if not candidates:
+                        break
+                    candidates.sort(key=lambda x: x["efficiency"], reverse=True)
+                    winner = candidates[0]
+                    ch_wallet["Guides"] -= winner["cost_g"]
+                    ch_wallet["Designs"] -= winner["cost_d"]
+                    running_charms[winner["troop"]][winner["slot"]] = winner["next_lvl"]
+                    accumulated_gains[winner["troop"]][winner["slot"]] += winner["stat_delta"]
+                    accumulated_costs[winner["troop"]][winner["slot"]]["Guides"] += winner["cost_g"]
+                    accumulated_costs[winner["troop"]][winner["slot"]]["Designs"] += winner["cost_d"]
+                    charms_roadmap.append(winner)
+
+                ch_progress.progress(0.90)
+                _, ch_after_win, ch_after_my_surv, ch_after_opp_surv = evaluate_upgrade_matchup(build_charm_modified_my_stats(running_charms), ch_precision)
+                ch_progress.empty()
+                ch_status.empty()
+
+                if charms_roadmap:
+                    st.success(f"🎯 Exhaustive Charm Roadmap Compiled! Executed **{len(charms_roadmap)} total charm upgrades**.")
+                    c_imp1, c_imp2, c_imp3, c_imp4 = st.columns(4)
+                    c_imp1.metric("Before Win Probability", f"{ch_before_win:.1f}%")
+                    c_imp2.metric("After Win Probability", f"{ch_after_win:.1f}%", f"{ch_after_win - ch_before_win:+.1f}% Win Chance")
+                    c_imp3.metric("Your Avg Survivors", f"{ch_after_my_surv:,.0f}", f"{ch_after_my_surv - ch_before_my_surv:+,.0f} Troops")
+                    c_imp4.metric("Rival Avg Survivors", f"{ch_after_opp_surv:,.0f}", f"{ch_after_opp_surv - ch_before_opp_surv:+,.0f} Enemy Troops", delta_color="inverse")
+
+                    consolidated_rows = []
+                    for troop in ["infantry", "cavalry", "archer"]:
+                        for slot_idx in range(6):
+                            start_l, end_l = starting_levels[troop][slot_idx], running_charms[troop][slot_idx]
+                            if start_l != end_l:
+                                costs = accumulated_costs[troop][slot_idx]
+                                consolidated_rows.append({
+                                    "Charm Piece Target": f"{troop.capitalize()} Charm Slot #{slot_idx + 1}",
+                                    "Level Transition": f"Level {start_l} ➔ {end_l} (+{end_l - start_l})",
+                                    "Total Resource Allocation": f"{costs['Guides']:,} Guides, {costs['Designs']:,} Designs",
+                                    "Stat Gain Yield": f"+{accumulated_gains[troop][slot_idx]:.2f}% Leth & HP"
+                                })
+                    st.subheader("📋 Consolidated Charm Upgrade Action Plan")
+                    st.dataframe(pd.DataFrame(consolidated_rows), hide_index=True, use_container_width=True)
+
+                    r_ch1, r_ch2 = st.columns(2)
+                    r_ch1.metric("Remaining Charm Guides", f"{ch_wallet['Guides']:,}")
+                    r_ch2.metric("Remaining Charm Designs", f"{ch_wallet['Designs']:,}")
+                else:
+                    st.error("❌ Not enough Charm Guides or Charm Designs to afford any single upgrade.")
+
+    # =========================================================================
+    # --- TAB 5: GOVERNOR GEAR OPTIMIZER ---
+    # =========================================================================
+    with tab_gov:
+        st.header("👑 Governor Gear Optimizer")
+        st.caption("Uses your active Battle Context from the Hero Gear tab (syncable in 1 click from Battle Sim).")
+        gov_atlas = load_governor_gear_atlas()
+        gov_names = gov_atlas["names"]
+
+        gv_main, gv_side = st.columns([2, 1])
+        with gv_side:
+            st.markdown("### 🎒 Governor Assets")
+            inv_satin = st.number_input("Available Satin", min_value=0, value=25000, step=1000, key="gv_inv_satin")
+            inv_threads = st.number_input("Available Gilded Threads", min_value=0, value=1200, step=50, key="gv_inv_threads")
+            inv_vision = st.number_input("Available Artisan's Vision", min_value=0, value=250, step=10, key="gv_inv_vision")
+            st.markdown("---")
+            gv_precision = st.slider("MC Pass Precision", 20, 250, 100, step=10, key="gv_precision_slider")
+
+        with gv_main:
+            st.markdown("### 📸 Auto-Scanner & Gear Assignment")
+
+            def apply_gov_inputs():
+                import cv2
+                if st.session_state.get("gov_screenshot_uploader") is not None:
+                    try:
+                        img_pil = Image.open(st.session_state["gov_screenshot_uploader"]).convert('RGB')
+                        img_np = np.array(img_pil)
+                        h, w = img_np.shape[:2]
+
+                        def analyze_item_crop_cv2(item_crop):
+                            hsv_crop = cv2.cvtColor(item_crop, cv2.COLOR_RGB2HSV)
+                            color_bounds = {
+                                "Red":    [([0, 100, 100], [10, 255, 255]), ([160, 100, 100], [179, 255, 255])],
+                                "Gold":   [([15, 100, 100], [35, 255, 255])],
+                                "Green":  [([40, 50, 50], [85, 255, 255])],
+                                "Blue":   [([90, 100, 100], [130, 255, 255])],
+                                "Purple": [([135, 50, 50], [155, 255, 255])]
+                            }
+                            tier_scores = {}
+                            for tier, bounds_list in color_bounds.items():
+                                mask = np.zeros(hsv_crop.shape[:2], dtype=np.uint8)
+                                for (lower, upper) in bounds_list:
+                                    mask = cv2.bitwise_or(mask, cv2.inRange(hsv_crop, np.array(lower, dtype=np.uint8), np.array(upper, dtype=np.uint8)))
+                                tier_scores[tier] = cv2.countNonZero(mask)
+                            best_tier = max(tier_scores, key=tier_scores.get)
+                            if tier_scores[best_tier] < 50:
+                                best_tier = "Gold"
+
+                            ch, cw = hsv_crop.shape[:2]
+                            bottom_hsv = hsv_crop[int(ch * 0.6):, :]
+                            star_mask = cv2.inRange(bottom_hsv, np.array([20, 150, 150], dtype=np.uint8), np.array([35, 255, 255], dtype=np.uint8))
+                            contours, _ = cv2.findContours(star_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                            stars = sum(1 for c in contours if cv2.contourArea(c) > (cw * ch * 0.001))
+                            return best_tier, min(stars, 3)
+
+                        def process_column_cv2(side):
+                            x1 = int(w * 0.05) if side == "left" else int(w * 0.55)
+                            x2 = int(w * 0.45) if side == "left" else int(w * 0.95)
+                            y1, y2 = int(h * 0.15), int(h * 0.85)
+                            col_img = img_np[y1:y2, x1:x2]
+                            gray = cv2.cvtColor(col_img, cv2.COLOR_RGB2GRAY)
+                            _, thresh = cv2.threshold(gray, 50, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+                            active_rows = np.where(np.sum(thresh == 255, axis=1) > (x2 - x1) * 0.2)[0]
+                            if len(active_rows) == 0:
+                                return [("Gold", 0)] * 3
+                            segments = np.split(active_rows, np.where(np.diff(active_rows) > int(h * 0.03))[0] + 1)
+                            segments = sorted([s for s in segments if len(s) > int(h * 0.05)], key=len, reverse=True)[:3]
+                            segments = sorted(segments, key=lambda s: s[0])
+                            results = [analyze_item_crop_cv2(col_img[s[0]:s[-1], :]) for s in segments]
+                            while len(results) < 3:
+                                results.append(("Gold", 0))
+                            return results
+
+                        left_res = process_column_cv2("left")
+                        right_res = process_column_cv2("right")
+
+                        def set_tier(troop, piece_idx, res_tuple):
+                            t_name = f"{res_tuple[0]} {res_tuple[1]}★"
+                            if t_name in gov_names:
+                                st.session_state[f"gv_{troop}_{piece_idx}"] = gov_names.index(t_name)
+
+                        set_tier("cav", 0, left_res[0]); set_tier("inf", 0, left_res[1]); set_tier("arc", 0, left_res[2])
+                        set_tier("cav", 1, right_res[0]); set_tier("inf", 1, right_res[1]); set_tier("arc", 1, right_res[2])
+                        st.session_state["gov_toast"] = "📸 OpenCV Contour Analysis Complete!"
+                    except Exception as e:
+                        st.session_state["gov_toast"] = f"⚠️ Image processing error: {e}"
+                else:
+                    global_tier = st.session_state.get("gv_global_set")
+                    if global_tier in gov_names:
+                        target_idx = gov_names.index(global_tier)
+                        for troop in ['inf', 'cav', 'arc']:
+                            for piece in [0, 1]:
+                                st.session_state[f"gv_{troop}_{piece}"] = target_idx
+                        st.session_state["gov_toast"] = f"✅ Globally applied {global_tier} to all slots."
+
+            act_c1, act_c2, act_c3 = st.columns([1.5, 2, 1.5])
+            with act_c1:
+                st.selectbox("Set all to:", gov_names, index=15, key="gv_global_set")
+            with act_c2:
+                st.file_uploader("Upload screenshot", type=["png", "jpg", "jpeg"], label_visibility="collapsed", key="gov_screenshot_uploader")
+            with act_c3:
+                st.button("Apply to Inputs", type="primary", use_container_width=True, on_click=apply_gov_inputs)
+
+            if "gov_toast" in st.session_state:
+                msg = st.session_state.pop("gov_toast")
+                st.error(msg) if "⚠️" in msg else st.success(msg)
+
+            st.markdown("---")
+            current_gov = {"infantry": [], "cavalry": [], "archer": []}
+
+            for label, code, icon in [("Cavalry", "cav", "🏇"), ("Infantry", "inf", "🛡️"), ("Archery", "arc", "🏹")]:
+                full_key = "archer" if code == "arc" else ("cavalry" if code == "cav" else "infantry")
+                r_c1, r_c2 = st.columns(2)
+                with r_c1:
+                    with st.container(border=True):
+                        st.markdown(f"{icon} **{label} 1**")
+                        lvl_0 = st.selectbox("Tier", range(len(gov_names)), format_func=lambda x: gov_names[x], key=f"gv_{code}_0", label_visibility="collapsed")
+                        st.caption(f"Current Stat: {sum(gov_atlas['deltas'][:lvl_0+1]):.2f}%")
+                with r_c2:
+                    with st.container(border=True):
+                        st.markdown(f"{icon} **{label} 2**")
+                        lvl_1 = st.selectbox("Tier", range(len(gov_names)), format_func=lambda x: gov_names[x], key=f"gv_{code}_1", label_visibility="collapsed")
+                        st.caption(f"Current Stat: {sum(gov_atlas['deltas'][:lvl_1+1]):.2f}%")
+                current_gov[full_key] = [lvl_0, lvl_1]
+
+            st.markdown("---")
+            if st.button("🚀 Execute Exhaustive Governor Matrix Optimization", type="primary", use_container_width=True, key="gv_run_btn"):
+                gv_progress = st.progress(0)
+                gv_status = st.empty()
+
+                gv_wallet = {"Satin": inv_satin, "Threads": inv_threads, "Vision": inv_vision}
+                running_gov = copy.deepcopy(current_gov)
+                starting_gov = copy.deepcopy(current_gov)
+                gov_roadmap = []
+                accumulated_gains = {t: [0.0, 0.0] for t in ["infantry", "cavalry", "archer"]}
+                accumulated_costs = {t: [{"Satin": 0, "Threads": 0, "Vision": 0} for _ in range(2)] for t in ["infantry", "cavalry", "archer"]}
+
+                def get_gov_stat_breakdown(gov_state):
+                    all_6 = list(gov_state["infantry"]) + list(gov_state["cavalry"]) + list(gov_state["archer"])
+                    sorted_desc = sorted(all_6, reverse=True)
+                    tier_3pc, tier_6pc = sorted_desc[2], sorted_desc[5]
+                    global_set_bonus = (gov_atlas["set_bonuses"][tier_3pc] + gov_atlas["set_bonuses"][tier_6pc]) * 0.50
+                    class_totals = {
+                        troop: sum(gov_atlas["deltas"][:gov_state[troop][0] + 1]) + sum(gov_atlas["deltas"][:gov_state[troop][1] + 1]) + global_set_bonus
+                        for troop in ["infantry", "cavalry", "archer"]
+                    }
+                    return class_totals, tier_3pc, tier_6pc, global_set_bonus
+
+                def build_gov_modified_my_stats(gov_state):
+                    my_stats_matrix = np.array([[my_ia, my_id, my_il, my_ih], [my_ca, my_cd, my_cl, my_ch], [my_aa, my_ad, my_al, my_ah]], dtype=float)
+                    base_totals, _, _, _ = get_gov_stat_breakdown(starting_gov)
+                    new_totals, _, _, _ = get_gov_stat_breakdown(gov_state)
+                    for r, troop in enumerate(["infantry", "cavalry", "archer"]):
+                        my_stats_matrix[r, :] += (new_totals[troop] - base_totals[troop])
+                    return my_stats_matrix
+
+                gv_status.markdown("**📊 Evaluating Baseline Matchup...**")
+                base_my_stats = build_gov_modified_my_stats(starting_gov)
+                base_score, gv_before_win, gv_before_my_surv, gv_before_opp_surv = evaluate_upgrade_matchup(base_my_stats, gv_precision)
+                gv_progress.progress(0.20)
+
+                gov_class_sensitivity = {}
+                test_bump = 30.0
+                for r, t_name in enumerate(["infantry", "cavalry", "archer"]):
+                    bumped = np.copy(base_my_stats)
+                    bumped[r, :] += test_bump
+                    b_score, _, _, _ = evaluate_upgrade_matchup(bumped, gv_precision)
+                    gov_class_sensitivity[t_name] = max(1.0, (b_score - base_score) / test_bump)
+                    gv_progress.progress(0.20 + (0.15 * (r + 1)))
+
+                total_army_sensitivity = sum(gov_class_sensitivity.values())
+                max_tier_idx = len(gov_names) - 1
+
+                action_step = 0
+                while action_step < 1000:
+                    action_step += 1
+                    candidates = []
+                    w_satin = 1.0 / (max(1, gv_wallet["Satin"]) ** 2)
+                    w_threads = 1.0 / (max(1, gv_wallet["Threads"]) ** 2)
+                    w_vision = 1.0 / (max(1, gv_wallet["Vision"]) ** 2)
+
+                    _, curr_3pc, curr_6pc, curr_global_set = get_gov_stat_breakdown(running_gov)
+                    all_6_curr = list(running_gov["infantry"]) + list(running_gov["cavalry"]) + list(running_gov["archer"])
+
+                    for troop in ["infantry", "cavalry", "archer"]:
+                        for slot_idx, current_lvl in enumerate(running_gov[troop]):
+                            if current_lvl >= max_tier_idx:
+                                continue
+                            target_lvl = current_lvl + 1
+                            req_s, req_t, req_v = gov_atlas["satin"][target_lvl], gov_atlas["threads"][target_lvl], gov_atlas["vision"][target_lvl]
+                            if gv_wallet["Satin"] >= req_s and gv_wallet["Threads"] >= req_t and gv_wallet["Vision"] >= req_v and (req_s + req_t + req_v > 0):
+                                test_gov = copy.deepcopy(running_gov)
+                                test_gov[troop][slot_idx] = target_lvl
+                                _, _, _, new_global_set = get_gov_stat_breakdown(test_gov)
+
+                                base_piece_delta = max(0.001, gov_atlas["deltas"][target_lvl])
+                                exact_set_delta = max(0.0, new_global_set - curr_global_set)
+
+                                lookahead_set_credit = 0.0
+                                if exact_set_delta == 0.0:
+                                    next_6 = max(0.0, (gov_atlas["set_bonuses"][target_lvl] - gov_atlas["set_bonuses"][curr_6pc]) * 0.50)
+                                    if current_lvl == curr_6pc and next_6 > 0:
+                                        lookahead_set_credit += next_6 / float(sum(1 for x in all_6_curr if x == curr_6pc))
+                                    next_3 = max(0.0, (gov_atlas["set_bonuses"][target_lvl] - gov_atlas["set_bonuses"][curr_3pc]) * 0.50)
+                                    if current_lvl == curr_3pc and next_3 > 0:
+                                        lookahead_set_credit += next_3 / float(max(1, 3 - sum(1 for x in all_6_curr if x >= target_lvl)))
+
+                                combat_gain = (base_piece_delta * gov_class_sensitivity[troop]) + ((exact_set_delta + lookahead_set_credit) * total_army_sensitivity)
+                                eff = combat_gain / max(1e-12, (req_s * w_satin) + (req_t * w_threads) + (req_v * w_vision))
+                                candidates.append({
+                                    "troop": troop, "slot": slot_idx, "from_lvl": current_lvl, "next_lvl": target_lvl,
+                                    "cost_s": req_s, "cost_t": req_t, "cost_v": req_v,
+                                    "base_delta": base_piece_delta, "set_delta": exact_set_delta, "efficiency": eff
+                                })
+
+                    if not candidates:
+                        break
+                    candidates.sort(key=lambda x: x["efficiency"], reverse=True)
+                    winner = candidates[0]
+                    gv_wallet["Satin"] -= winner["cost_s"]
+                    gv_wallet["Threads"] -= winner["cost_t"]
+                    gv_wallet["Vision"] -= winner["cost_v"]
+                    running_gov[winner["troop"]][winner["slot"]] = winner["next_lvl"]
+                    accumulated_gains[winner["troop"]][winner["slot"]] += winner["base_delta"]
+                    accumulated_costs[winner["troop"]][winner["slot"]]["Satin"] += winner["cost_s"]
+                    accumulated_costs[winner["troop"]][winner["slot"]]["Threads"] += winner["cost_t"]
+                    accumulated_costs[winner["troop"]][winner["slot"]]["Vision"] += winner["cost_v"]
+                    gov_roadmap.append(winner)
+
+                gv_progress.progress(0.90)
+                _, gv_after_win, gv_after_my_surv, gv_after_opp_surv = evaluate_upgrade_matchup(build_gov_modified_my_stats(running_gov), gv_precision)
+                gv_progress.empty()
+                gv_status.empty()
+
+                if gov_roadmap:
+                    st.success(f"🎯 Exhaustive Governor Gear Roadmap Compiled! Executed **{len(gov_roadmap)} total tier upgrades**.")
+                    g_imp1, g_imp2, g_imp3, g_imp4 = st.columns(4)
+                    g_imp1.metric("Before Win Probability", f"{gv_before_win:.1f}%")
+                    g_imp2.metric("After Win Probability", f"{gv_after_win:.1f}%", f"{gv_after_win - gv_before_win:+.1f}% Win Chance")
+                    g_imp3.metric("Your Avg Survivors", f"{gv_after_my_surv:,.0f}", f"{gv_after_my_surv - gv_before_my_surv:+,.0f} Troops")
+                    g_imp4.metric("Rival Avg Survivors", f"{gv_after_opp_surv:,.0f}", f"{gv_after_opp_surv - gv_before_opp_surv:+,.0f} Enemy Troops", delta_color="inverse")
+
+                    consolidated_rows = []
+                    for troop in ["infantry", "cavalry", "archer"]:
+                        for slot_idx in range(2):
+                            start_l, end_l = starting_gov[troop][slot_idx], running_gov[troop][slot_idx]
+                            if start_l != end_l:
+                                costs = accumulated_costs[troop][slot_idx]
+                                c_parts = [f"{costs['Satin']:,} Satin"]
+                                if costs['Threads'] > 0: c_parts.append(f"{costs['Threads']:,} Threads")
+                                if costs['Vision'] > 0: c_parts.append(f"{costs['Vision']:,} Vision")
+                                consolidated_rows.append({
+                                    "Target Piece": f"{troop.capitalize()} Piece #{slot_idx + 1}",
+                                    "Tier Jump": f"{gov_names[start_l]} ➔ {gov_names[end_l]} (+{end_l - start_l} Tiers)",
+                                    "Required Resources": ", ".join(c_parts),
+                                    "Base Stat Yield": f"+{accumulated_gains[troop][slot_idx]:.2f}%"
+                                })
+                    st.subheader("📋 Consolidated Governor Upgrade Action Plan")
+                    st.dataframe(pd.DataFrame(consolidated_rows), hide_index=True, use_container_width=True)
+
+                    _, old_3pc, old_6pc, old_glob = get_gov_stat_breakdown(starting_gov)
+                    _, new_3pc, new_6pc, new_glob = get_gov_stat_breakdown(running_gov)
+                    if new_glob > old_glob:
+                        st.success(f"⚡ All-Troop Set Bonus Increased: +{old_glob:.2f}% ➔ **+{new_glob:.2f}%** (3pc: {gov_names[new_3pc]} | 6pc: {gov_names[new_6pc]})")
+                    else:
+                        st.info(f"Active Set Thresholds: **3-Piece @ {gov_names[new_3pc]}** | **6-Piece @ {gov_names[new_6pc]}**")
+
+                    r_g1, r_g2, r_g3 = st.columns(3)
+                    r_g1.metric("Remaining Satin", f"{gv_wallet['Satin']:,}")
+                    r_g2.metric("Remaining Threads", f"{gv_wallet['Threads']:,}")
+                    r_g3.metric("Remaining Vision", f"{gv_wallet['Vision']:,}")
+                else:
+                    st.error("❌ Not enough Satin, Threads, or Vision to afford any single tier upgrade.")
+
+                    # =========================================================================
     # --- TAB 2: STORE & PURCHASE PRIORITIZER (COMBAT-WEIGHTED IVS ENGINE) ---
     # =========================================================================
     with tab_store:
@@ -1775,419 +2190,6 @@ else:
                 {"Event Track": "Wavebound Voyage Gov Gear", "Common EV": round(ev_gear_comm, 1), "Premium EV": round(ev_gear_prem, 1), "Exquisite EV": round(v_gear_exq, 1), "Mythic EV": round(v_gear_mythic, 1), "Merge Advice": "MERGE FOR EXQ/MYTHIC" if merge_prem_g > v_gear_premium else "OPEN CHESTS IMMEDIATELY"}
             ]).set_index("Event Track"))
 
-    # =========================================================================
-    # --- TAB 4: SURGICAL CHARMS OPTIMIZER ---
-    # =========================================================================
-    with tab_charms:
-        st.header("⚡ Surgical Charms Optimizer")
-        st.caption("Uses your active Battle Context from the Hero Gear tab (syncable in 1 click from Battle Sim).")
-        charm_atlas = load_charm_cost_atlas()
-
-        c_main, c_side = st.columns([2, 1])
-        with c_side:
-            st.markdown("### 🎒 Charm Asset Inventory")
-            inv_guides = st.number_input("Available Charm Guides", min_value=0, value=2500, step=100, key="ch_inv_guides")
-            inv_designs = st.number_input("Available Charm Designs", min_value=0, value=300, step=25, key="ch_inv_designs")
-            st.markdown("---")
-            ch_precision = st.slider("Monte Carlo Pass Precision", 20, 250, 100, step=10, key="ch_precision_slider")
-
-        with c_main:
-            st.markdown("### 🔮 Current Charm Levels (0 - 22)")
-            ch_col1, ch_col2, ch_col3 = st.columns(3)
-            current_charms = {"infantry": [], "cavalry": [], "archer": []}
-
-            with ch_col1:
-                st.markdown("#### 🛡️ Infantry Charms")
-                for i in range(6):
-                    current_charms["infantry"].append(st.number_input(f"Infantry Slot #{i+1}", 0, 22, 5, 1, key=f"ch_inf_{i}"))
-            with ch_col2:
-                st.markdown("#### 🏇 Cavalry Charms")
-                for i in range(6):
-                    current_charms["cavalry"].append(st.number_input(f"Cavalry Slot #{i+1}", 0, 22, 4, 1, key=f"ch_cav_{i}"))
-            with ch_col3:
-                st.markdown("#### 🏹 Archer Charms")
-                for i in range(6):
-                    current_charms["archer"].append(st.number_input(f"Archer Slot #{i+1}", 0, 22, 4, 1, key=f"ch_arc_{i}"))
-
-            st.markdown("---")
-            if st.button("🚀 Execute Exhaustive Charms Optimization", type="primary", use_container_width=True, key="ch_run_btn"):
-                ch_progress = st.progress(0)
-                ch_status = st.empty()
-
-                ch_wallet = {"Guides": inv_guides, "Designs": inv_designs}
-                running_charms = copy.deepcopy(current_charms)
-                starting_levels = copy.deepcopy(current_charms)
-                charms_roadmap = []
-                accumulated_gains = {t: [0.0] * 6 for t in ["infantry", "cavalry", "archer"]}
-                accumulated_costs = {t: [{"Guides": 0, "Designs": 0} for _ in range(6)] for t in ["infantry", "cavalry", "archer"]}
-
-                def get_class_charm_total_pct(charm_list):
-                    return sum(sum(charm_atlas["deltas"][:lvl + 1]) for lvl in charm_list)
-
-                def build_charm_modified_my_stats(charm_state):
-                    my_stats_matrix = np.array([[my_ia, my_id, my_il, my_ih], [my_ca, my_cd, my_cl, my_ch], [my_aa, my_ad, my_al, my_ah]], dtype=float)
-                    for r, troop in enumerate(["infantry", "cavalry", "archer"]):
-                        delta_pct = get_class_charm_total_pct(charm_state[troop]) - get_class_charm_total_pct(starting_levels[troop])
-                        my_stats_matrix[r, 2] += delta_pct
-                        my_stats_matrix[r, 3] += delta_pct
-                    return my_stats_matrix
-
-                ch_status.markdown("**📊 Evaluating Baseline Matchup...**")
-                base_my_stats = build_charm_modified_my_stats(starting_levels)
-                base_score, ch_before_win, ch_before_my_surv, ch_before_opp_surv = evaluate_upgrade_matchup(base_my_stats, ch_precision)
-                ch_progress.progress(0.20)
-
-                charm_class_sensitivity = {}
-                test_bump = 40.0
-                for r, t_name in enumerate(["infantry", "cavalry", "archer"]):
-                    bumped = np.copy(base_my_stats)
-                    bumped[r, 2] += test_bump
-                    bumped[r, 3] += test_bump
-                    b_score, _, _, _ = evaluate_upgrade_matchup(bumped, ch_precision)
-                    charm_class_sensitivity[t_name] = max(1.0, (b_score - base_score) / test_bump)
-                    ch_progress.progress(0.20 + (0.15 * (r + 1)))
-
-                action_step = 0
-                while action_step < 1000:
-                    action_step += 1
-                    candidates = []
-                    w_guides = 1.0 / (max(1, ch_wallet["Guides"]) ** 2)
-                    w_designs = 1.0 / (max(1, ch_wallet["Designs"]) ** 2)
-
-                    for troop in ["infantry", "cavalry", "archer"]:
-                        for slot_idx, current_lvl in enumerate(running_charms[troop]):
-                            if current_lvl >= 22:
-                                continue
-                            target_lvl = current_lvl + 1
-                            req_g = charm_atlas["guides"][target_lvl]
-                            req_d = charm_atlas["designs"][target_lvl]
-                            if ch_wallet["Guides"] >= req_g and ch_wallet["Designs"] >= req_d and (req_g > 0 or req_d > 0):
-                                stat_delta = max(0.001, charm_atlas["deltas"][target_lvl])
-                                eff = (stat_delta * charm_class_sensitivity[troop]) / max(1e-12, (req_g * w_guides) + (req_d * w_designs))
-                                candidates.append({
-                                    "troop": troop, "slot": slot_idx, "from_lvl": current_lvl, "next_lvl": target_lvl,
-                                    "cost_g": req_g, "cost_d": req_d, "stat_delta": stat_delta, "efficiency": eff
-                                })
-
-                    if not candidates:
-                        break
-                    candidates.sort(key=lambda x: x["efficiency"], reverse=True)
-                    winner = candidates[0]
-                    ch_wallet["Guides"] -= winner["cost_g"]
-                    ch_wallet["Designs"] -= winner["cost_d"]
-                    running_charms[winner["troop"]][winner["slot"]] = winner["next_lvl"]
-                    accumulated_gains[winner["troop"]][winner["slot"]] += winner["stat_delta"]
-                    accumulated_costs[winner["troop"]][winner["slot"]]["Guides"] += winner["cost_g"]
-                    accumulated_costs[winner["troop"]][winner["slot"]]["Designs"] += winner["cost_d"]
-                    charms_roadmap.append(winner)
-
-                ch_progress.progress(0.90)
-                _, ch_after_win, ch_after_my_surv, ch_after_opp_surv = evaluate_upgrade_matchup(build_charm_modified_my_stats(running_charms), ch_precision)
-                ch_progress.empty()
-                ch_status.empty()
-
-                if charms_roadmap:
-                    st.success(f"🎯 Exhaustive Charm Roadmap Compiled! Executed **{len(charms_roadmap)} total charm upgrades**.")
-                    c_imp1, c_imp2, c_imp3, c_imp4 = st.columns(4)
-                    c_imp1.metric("Before Win Probability", f"{ch_before_win:.1f}%")
-                    c_imp2.metric("After Win Probability", f"{ch_after_win:.1f}%", f"{ch_after_win - ch_before_win:+.1f}% Win Chance")
-                    c_imp3.metric("Your Avg Survivors", f"{ch_after_my_surv:,.0f}", f"{ch_after_my_surv - ch_before_my_surv:+,.0f} Troops")
-                    c_imp4.metric("Rival Avg Survivors", f"{ch_after_opp_surv:,.0f}", f"{ch_after_opp_surv - ch_before_opp_surv:+,.0f} Enemy Troops", delta_color="inverse")
-
-                    consolidated_rows = []
-                    for troop in ["infantry", "cavalry", "archer"]:
-                        for slot_idx in range(6):
-                            start_l, end_l = starting_levels[troop][slot_idx], running_charms[troop][slot_idx]
-                            if start_l != end_l:
-                                costs = accumulated_costs[troop][slot_idx]
-                                consolidated_rows.append({
-                                    "Charm Piece Target": f"{troop.capitalize()} Charm Slot #{slot_idx + 1}",
-                                    "Level Transition": f"Level {start_l} ➔ {end_l} (+{end_l - start_l})",
-                                    "Total Resource Allocation": f"{costs['Guides']:,} Guides, {costs['Designs']:,} Designs",
-                                    "Stat Gain Yield": f"+{accumulated_gains[troop][slot_idx]:.2f}% Leth & HP"
-                                })
-                    st.subheader("📋 Consolidated Charm Upgrade Action Plan")
-                    st.dataframe(pd.DataFrame(consolidated_rows), hide_index=True, use_container_width=True)
-
-                    r_ch1, r_ch2 = st.columns(2)
-                    r_ch1.metric("Remaining Charm Guides", f"{ch_wallet['Guides']:,}")
-                    r_ch2.metric("Remaining Charm Designs", f"{ch_wallet['Designs']:,}")
-                else:
-                    st.error("❌ Not enough Charm Guides or Charm Designs to afford any single upgrade.")
-
-    # =========================================================================
-    # --- TAB 5: GOVERNOR GEAR OPTIMIZER ---
-    # =========================================================================
-    with tab_gov:
-        st.header("👑 Governor Gear Optimizer")
-        st.caption("Uses your active Battle Context from the Hero Gear tab (syncable in 1 click from Battle Sim).")
-        gov_atlas = load_governor_gear_atlas()
-        gov_names = gov_atlas["names"]
-
-        gv_main, gv_side = st.columns([2, 1])
-        with gv_side:
-            st.markdown("### 🎒 Governor Assets")
-            inv_satin = st.number_input("Available Satin", min_value=0, value=25000, step=1000, key="gv_inv_satin")
-            inv_threads = st.number_input("Available Gilded Threads", min_value=0, value=1200, step=50, key="gv_inv_threads")
-            inv_vision = st.number_input("Available Artisan's Vision", min_value=0, value=250, step=10, key="gv_inv_vision")
-            st.markdown("---")
-            gv_precision = st.slider("MC Pass Precision", 20, 250, 100, step=10, key="gv_precision_slider")
-
-        with gv_main:
-            st.markdown("### 📸 Auto-Scanner & Gear Assignment")
-
-            def apply_gov_inputs():
-                import cv2
-                if st.session_state.get("gov_screenshot_uploader") is not None:
-                    try:
-                        img_pil = Image.open(st.session_state["gov_screenshot_uploader"]).convert('RGB')
-                        img_np = np.array(img_pil)
-                        h, w = img_np.shape[:2]
-
-                        def analyze_item_crop_cv2(item_crop):
-                            hsv_crop = cv2.cvtColor(item_crop, cv2.COLOR_RGB2HSV)
-                            color_bounds = {
-                                "Red":    [([0, 100, 100], [10, 255, 255]), ([160, 100, 100], [179, 255, 255])],
-                                "Gold":   [([15, 100, 100], [35, 255, 255])],
-                                "Green":  [([40, 50, 50], [85, 255, 255])],
-                                "Blue":   [([90, 100, 100], [130, 255, 255])],
-                                "Purple": [([135, 50, 50], [155, 255, 255])]
-                            }
-                            tier_scores = {}
-                            for tier, bounds_list in color_bounds.items():
-                                mask = np.zeros(hsv_crop.shape[:2], dtype=np.uint8)
-                                for (lower, upper) in bounds_list:
-                                    mask = cv2.bitwise_or(mask, cv2.inRange(hsv_crop, np.array(lower, dtype=np.uint8), np.array(upper, dtype=np.uint8)))
-                                tier_scores[tier] = cv2.countNonZero(mask)
-                            best_tier = max(tier_scores, key=tier_scores.get)
-                            if tier_scores[best_tier] < 50:
-                                best_tier = "Gold"
-
-                            ch, cw = hsv_crop.shape[:2]
-                            bottom_hsv = hsv_crop[int(ch * 0.6):, :]
-                            star_mask = cv2.inRange(bottom_hsv, np.array([20, 150, 150], dtype=np.uint8), np.array([35, 255, 255], dtype=np.uint8))
-                            contours, _ = cv2.findContours(star_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-                            stars = sum(1 for c in contours if cv2.contourArea(c) > (cw * ch * 0.001))
-                            return best_tier, min(stars, 3)
-
-                        def process_column_cv2(side):
-                            x1 = int(w * 0.05) if side == "left" else int(w * 0.55)
-                            x2 = int(w * 0.45) if side == "left" else int(w * 0.95)
-                            y1, y2 = int(h * 0.15), int(h * 0.85)
-                            col_img = img_np[y1:y2, x1:x2]
-                            gray = cv2.cvtColor(col_img, cv2.COLOR_RGB2GRAY)
-                            _, thresh = cv2.threshold(gray, 50, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
-                            active_rows = np.where(np.sum(thresh == 255, axis=1) > (x2 - x1) * 0.2)[0]
-                            if len(active_rows) == 0:
-                                return [("Gold", 0)] * 3
-                            segments = np.split(active_rows, np.where(np.diff(active_rows) > int(h * 0.03))[0] + 1)
-                            segments = sorted([s for s in segments if len(s) > int(h * 0.05)], key=len, reverse=True)[:3]
-                            segments = sorted(segments, key=lambda s: s[0])
-                            results = [analyze_item_crop_cv2(col_img[s[0]:s[-1], :]) for s in segments]
-                            while len(results) < 3:
-                                results.append(("Gold", 0))
-                            return results
-
-                        left_res = process_column_cv2("left")
-                        right_res = process_column_cv2("right")
-
-                        def set_tier(troop, piece_idx, res_tuple):
-                            t_name = f"{res_tuple[0]} {res_tuple[1]}★"
-                            if t_name in gov_names:
-                                st.session_state[f"gv_{troop}_{piece_idx}"] = gov_names.index(t_name)
-
-                        set_tier("cav", 0, left_res[0]); set_tier("inf", 0, left_res[1]); set_tier("arc", 0, left_res[2])
-                        set_tier("cav", 1, right_res[0]); set_tier("inf", 1, right_res[1]); set_tier("arc", 1, right_res[2])
-                        st.session_state["gov_toast"] = "📸 OpenCV Contour Analysis Complete!"
-                    except Exception as e:
-                        st.session_state["gov_toast"] = f"⚠️ Image processing error: {e}"
-                else:
-                    global_tier = st.session_state.get("gv_global_set")
-                    if global_tier in gov_names:
-                        target_idx = gov_names.index(global_tier)
-                        for troop in ['inf', 'cav', 'arc']:
-                            for piece in [0, 1]:
-                                st.session_state[f"gv_{troop}_{piece}"] = target_idx
-                        st.session_state["gov_toast"] = f"✅ Globally applied {global_tier} to all slots."
-
-            act_c1, act_c2, act_c3 = st.columns([1.5, 2, 1.5])
-            with act_c1:
-                st.selectbox("Set all to:", gov_names, index=15, key="gv_global_set")
-            with act_c2:
-                st.file_uploader("Upload screenshot", type=["png", "jpg", "jpeg"], label_visibility="collapsed", key="gov_screenshot_uploader")
-            with act_c3:
-                st.button("Apply to Inputs", type="primary", use_container_width=True, on_click=apply_gov_inputs)
-
-            if "gov_toast" in st.session_state:
-                msg = st.session_state.pop("gov_toast")
-                st.error(msg) if "⚠️" in msg else st.success(msg)
-
-            st.markdown("---")
-            current_gov = {"infantry": [], "cavalry": [], "archer": []}
-
-            for label, code, icon in [("Cavalry", "cav", "🏇"), ("Infantry", "inf", "🛡️"), ("Archery", "arc", "🏹")]:
-                full_key = "archer" if code == "arc" else ("cavalry" if code == "cav" else "infantry")
-                r_c1, r_c2 = st.columns(2)
-                with r_c1:
-                    with st.container(border=True):
-                        st.markdown(f"{icon} **{label} 1**")
-                        lvl_0 = st.selectbox("Tier", range(len(gov_names)), format_func=lambda x: gov_names[x], key=f"gv_{code}_0", label_visibility="collapsed")
-                        st.caption(f"Current Stat: {sum(gov_atlas['deltas'][:lvl_0+1]):.2f}%")
-                with r_c2:
-                    with st.container(border=True):
-                        st.markdown(f"{icon} **{label} 2**")
-                        lvl_1 = st.selectbox("Tier", range(len(gov_names)), format_func=lambda x: gov_names[x], key=f"gv_{code}_1", label_visibility="collapsed")
-                        st.caption(f"Current Stat: {sum(gov_atlas['deltas'][:lvl_1+1]):.2f}%")
-                current_gov[full_key] = [lvl_0, lvl_1]
-
-            st.markdown("---")
-            if st.button("🚀 Execute Exhaustive Governor Matrix Optimization", type="primary", use_container_width=True, key="gv_run_btn"):
-                gv_progress = st.progress(0)
-                gv_status = st.empty()
-
-                gv_wallet = {"Satin": inv_satin, "Threads": inv_threads, "Vision": inv_vision}
-                running_gov = copy.deepcopy(current_gov)
-                starting_gov = copy.deepcopy(current_gov)
-                gov_roadmap = []
-                accumulated_gains = {t: [0.0, 0.0] for t in ["infantry", "cavalry", "archer"]}
-                accumulated_costs = {t: [{"Satin": 0, "Threads": 0, "Vision": 0} for _ in range(2)] for t in ["infantry", "cavalry", "archer"]}
-
-                def get_gov_stat_breakdown(gov_state):
-                    all_6 = list(gov_state["infantry"]) + list(gov_state["cavalry"]) + list(gov_state["archer"])
-                    sorted_desc = sorted(all_6, reverse=True)
-                    tier_3pc, tier_6pc = sorted_desc[2], sorted_desc[5]
-                    global_set_bonus = (gov_atlas["set_bonuses"][tier_3pc] + gov_atlas["set_bonuses"][tier_6pc]) * 0.50
-                    class_totals = {
-                        troop: sum(gov_atlas["deltas"][:gov_state[troop][0] + 1]) + sum(gov_atlas["deltas"][:gov_state[troop][1] + 1]) + global_set_bonus
-                        for troop in ["infantry", "cavalry", "archer"]
-                    }
-                    return class_totals, tier_3pc, tier_6pc, global_set_bonus
-
-                def build_gov_modified_my_stats(gov_state):
-                    my_stats_matrix = np.array([[my_ia, my_id, my_il, my_ih], [my_ca, my_cd, my_cl, my_ch], [my_aa, my_ad, my_al, my_ah]], dtype=float)
-                    base_totals, _, _, _ = get_gov_stat_breakdown(starting_gov)
-                    new_totals, _, _, _ = get_gov_stat_breakdown(gov_state)
-                    for r, troop in enumerate(["infantry", "cavalry", "archer"]):
-                        my_stats_matrix[r, :] += (new_totals[troop] - base_totals[troop])
-                    return my_stats_matrix
-
-                gv_status.markdown("**📊 Evaluating Baseline Matchup...**")
-                base_my_stats = build_gov_modified_my_stats(starting_gov)
-                base_score, gv_before_win, gv_before_my_surv, gv_before_opp_surv = evaluate_upgrade_matchup(base_my_stats, gv_precision)
-                gv_progress.progress(0.20)
-
-                gov_class_sensitivity = {}
-                test_bump = 30.0
-                for r, t_name in enumerate(["infantry", "cavalry", "archer"]):
-                    bumped = np.copy(base_my_stats)
-                    bumped[r, :] += test_bump
-                    b_score, _, _, _ = evaluate_upgrade_matchup(bumped, gv_precision)
-                    gov_class_sensitivity[t_name] = max(1.0, (b_score - base_score) / test_bump)
-                    gv_progress.progress(0.20 + (0.15 * (r + 1)))
-
-                total_army_sensitivity = sum(gov_class_sensitivity.values())
-                max_tier_idx = len(gov_names) - 1
-
-                action_step = 0
-                while action_step < 1000:
-                    action_step += 1
-                    candidates = []
-                    w_satin = 1.0 / (max(1, gv_wallet["Satin"]) ** 2)
-                    w_threads = 1.0 / (max(1, gv_wallet["Threads"]) ** 2)
-                    w_vision = 1.0 / (max(1, gv_wallet["Vision"]) ** 2)
-
-                    _, curr_3pc, curr_6pc, curr_global_set = get_gov_stat_breakdown(running_gov)
-                    all_6_curr = list(running_gov["infantry"]) + list(running_gov["cavalry"]) + list(running_gov["archer"])
-
-                    for troop in ["infantry", "cavalry", "archer"]:
-                        for slot_idx, current_lvl in enumerate(running_gov[troop]):
-                            if current_lvl >= max_tier_idx:
-                                continue
-                            target_lvl = current_lvl + 1
-                            req_s, req_t, req_v = gov_atlas["satin"][target_lvl], gov_atlas["threads"][target_lvl], gov_atlas["vision"][target_lvl]
-                            if gv_wallet["Satin"] >= req_s and gv_wallet["Threads"] >= req_t and gv_wallet["Vision"] >= req_v and (req_s + req_t + req_v > 0):
-                                test_gov = copy.deepcopy(running_gov)
-                                test_gov[troop][slot_idx] = target_lvl
-                                _, _, _, new_global_set = get_gov_stat_breakdown(test_gov)
-
-                                base_piece_delta = max(0.001, gov_atlas["deltas"][target_lvl])
-                                exact_set_delta = max(0.0, new_global_set - curr_global_set)
-
-                                lookahead_set_credit = 0.0
-                                if exact_set_delta == 0.0:
-                                    next_6 = max(0.0, (gov_atlas["set_bonuses"][target_lvl] - gov_atlas["set_bonuses"][curr_6pc]) * 0.50)
-                                    if current_lvl == curr_6pc and next_6 > 0:
-                                        lookahead_set_credit += next_6 / float(sum(1 for x in all_6_curr if x == curr_6pc))
-                                    next_3 = max(0.0, (gov_atlas["set_bonuses"][target_lvl] - gov_atlas["set_bonuses"][curr_3pc]) * 0.50)
-                                    if current_lvl == curr_3pc and next_3 > 0:
-                                        lookahead_set_credit += next_3 / float(max(1, 3 - sum(1 for x in all_6_curr if x >= target_lvl)))
-
-                                combat_gain = (base_piece_delta * gov_class_sensitivity[troop]) + ((exact_set_delta + lookahead_set_credit) * total_army_sensitivity)
-                                eff = combat_gain / max(1e-12, (req_s * w_satin) + (req_t * w_threads) + (req_v * w_vision))
-                                candidates.append({
-                                    "troop": troop, "slot": slot_idx, "from_lvl": current_lvl, "next_lvl": target_lvl,
-                                    "cost_s": req_s, "cost_t": req_t, "cost_v": req_v,
-                                    "base_delta": base_piece_delta, "set_delta": exact_set_delta, "efficiency": eff
-                                })
-
-                    if not candidates:
-                        break
-                    candidates.sort(key=lambda x: x["efficiency"], reverse=True)
-                    winner = candidates[0]
-                    gv_wallet["Satin"] -= winner["cost_s"]
-                    gv_wallet["Threads"] -= winner["cost_t"]
-                    gv_wallet["Vision"] -= winner["cost_v"]
-                    running_gov[winner["troop"]][winner["slot"]] = winner["next_lvl"]
-                    accumulated_gains[winner["troop"]][winner["slot"]] += winner["base_delta"]
-                    accumulated_costs[winner["troop"]][winner["slot"]]["Satin"] += winner["cost_s"]
-                    accumulated_costs[winner["troop"]][winner["slot"]]["Threads"] += winner["cost_t"]
-                    accumulated_costs[winner["troop"]][winner["slot"]]["Vision"] += winner["cost_v"]
-                    gov_roadmap.append(winner)
-
-                gv_progress.progress(0.90)
-                _, gv_after_win, gv_after_my_surv, gv_after_opp_surv = evaluate_upgrade_matchup(build_gov_modified_my_stats(running_gov), gv_precision)
-                gv_progress.empty()
-                gv_status.empty()
-
-                if gov_roadmap:
-                    st.success(f"🎯 Exhaustive Governor Gear Roadmap Compiled! Executed **{len(gov_roadmap)} total tier upgrades**.")
-                    g_imp1, g_imp2, g_imp3, g_imp4 = st.columns(4)
-                    g_imp1.metric("Before Win Probability", f"{gv_before_win:.1f}%")
-                    g_imp2.metric("After Win Probability", f"{gv_after_win:.1f}%", f"{gv_after_win - gv_before_win:+.1f}% Win Chance")
-                    g_imp3.metric("Your Avg Survivors", f"{gv_after_my_surv:,.0f}", f"{gv_after_my_surv - gv_before_my_surv:+,.0f} Troops")
-                    g_imp4.metric("Rival Avg Survivors", f"{gv_after_opp_surv:,.0f}", f"{gv_after_opp_surv - gv_before_opp_surv:+,.0f} Enemy Troops", delta_color="inverse")
-
-                    consolidated_rows = []
-                    for troop in ["infantry", "cavalry", "archer"]:
-                        for slot_idx in range(2):
-                            start_l, end_l = starting_gov[troop][slot_idx], running_gov[troop][slot_idx]
-                            if start_l != end_l:
-                                costs = accumulated_costs[troop][slot_idx]
-                                c_parts = [f"{costs['Satin']:,} Satin"]
-                                if costs['Threads'] > 0: c_parts.append(f"{costs['Threads']:,} Threads")
-                                if costs['Vision'] > 0: c_parts.append(f"{costs['Vision']:,} Vision")
-                                consolidated_rows.append({
-                                    "Target Piece": f"{troop.capitalize()} Piece #{slot_idx + 1}",
-                                    "Tier Jump": f"{gov_names[start_l]} ➔ {gov_names[end_l]} (+{end_l - start_l} Tiers)",
-                                    "Required Resources": ", ".join(c_parts),
-                                    "Base Stat Yield": f"+{accumulated_gains[troop][slot_idx]:.2f}%"
-                                })
-                    st.subheader("📋 Consolidated Governor Upgrade Action Plan")
-                    st.dataframe(pd.DataFrame(consolidated_rows), hide_index=True, use_container_width=True)
-
-                    _, old_3pc, old_6pc, old_glob = get_gov_stat_breakdown(starting_gov)
-                    _, new_3pc, new_6pc, new_glob = get_gov_stat_breakdown(running_gov)
-                    if new_glob > old_glob:
-                        st.success(f"⚡ All-Troop Set Bonus Increased: +{old_glob:.2f}% ➔ **+{new_glob:.2f}%** (3pc: {gov_names[new_3pc]} | 6pc: {gov_names[new_6pc]})")
-                    else:
-                        st.info(f"Active Set Thresholds: **3-Piece @ {gov_names[new_3pc]}** | **6-Piece @ {gov_names[new_6pc]}**")
-
-                    r_g1, r_g2, r_g3 = st.columns(3)
-                    r_g1.metric("Remaining Satin", f"{gv_wallet['Satin']:,}")
-                    r_g2.metric("Remaining Threads", f"{gv_wallet['Threads']:,}")
-                    r_g3.metric("Remaining Vision", f"{gv_wallet['Vision']:,}")
-                else:
-                    st.error("❌ Not enough Satin, Threads, or Vision to afford any single tier upgrade.")
 
     # =========================================================================
     # --- TAB 6: USER MANUAL ---
