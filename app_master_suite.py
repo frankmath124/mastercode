@@ -1758,438 +1758,203 @@ else:
                     st.error("❌ Not enough Satin, Threads, or Vision to afford any single tier upgrade.")
 
                     # =========================================================================
-    # --- TAB 2: STORE & PURCHASE PRIORITIZER (COMBAT-WEIGHTED IVS ENGINE) ---
+# =========================================================================
+    # --- TAB 2: SIMPLE UPGRADE & PURCHASE PRIORITIZER ---
     # =========================================================================
     with tab_store:
-        st.header("🏪 Dynamic Store Economy & Combat Purchase Prioritizer")
-        st.caption("Combines your live Battle Sim combat gradients, current gear/material inventory, and Store IVS math to rank what to buy first.")
+        st.header("🎯 Upgrade & Purchase Prioritizer")
+        st.caption("Analyzes your active Battle Sim matchup and current gear levels to tell you exactly what to upgrade—and which materials to buy in shops.")
 
-        # 1. Initialize Ledger (Syncs live inventory from Gear / Charms / Gov tabs)
-        if "store_ledger" not in st.session_state:
-            st.session_state["store_ledger"] = [
-                {"Item": "Satin",                "Inventory": 25000, "Goal": 75000, "Base Gem Value": 2,     "Weekly Limit": 102500, "Global Sources": 3},
-                {"Item": "Thread",               "Inventory": 1200,  "Goal": 1500,  "Base Gem Value": 200,   "Weekly Limit": 150,    "Global Sources": 3},
-                {"Item": "Forgehammer",          "Inventory": 350,   "Goal": 500,   "Base Gem Value": 2500,  "Weekly Limit": 35,     "Global Sources": 4},
-                {"Item": "Hero Widget",          "Inventory": 45,    "Goal": 50,    "Base Gem Value": 5000,  "Weekly Limit": 5,      "Global Sources": 1},
-                {"Item": "General Mythic Shard", "Inventory": 450,   "Goal": 1000,  "Base Gem Value": 5000,  "Weekly Limit": 22,     "Global Sources": 6},
-                {"Item": "Truegold",             "Inventory": 1200,  "Goal": 1500,  "Base Gem Value": 500,   "Weekly Limit": 50,     "Global Sources": 1},
-                {"Item": "Artisan Vision",       "Inventory": 250,   "Goal": 350,   "Base Gem Value": 1000,  "Weekly Limit": 22,     "Global Sources": 4},
-                {"Item": "Charm Design",         "Inventory": 300,   "Goal": 600,   "Base Gem Value": 1000,  "Weekly Limit": 65,     "Global Sources": 4},
-                {"Item": "Charm Guide",          "Inventory": 2500,  "Goal": 3000,  "Base Gem Value": 1000,  "Weekly Limit": 45,     "Global Sources": 4},
-                {"Item": "Mithril",              "Inventory": 15,    "Goal": 30,    "Base Gem Value": 10000, "Weekly Limit": 1,      "Global Sources": 1},
-            ]
+        p_col1, p_col2 = st.columns([2, 1])
+        with p_col2:
+            prio_mc_runs = st.slider("Simulation Precision (MC Runs)", 20, 200, 60, step=20, key="prio_mc_runs")
+        with p_col1:
+            run_prio = st.button("🚀 Find My Top Purchase Priorities", type="primary", use_container_width=True, key="run_prio_btn")
 
-        if "combat_multipliers" not in st.session_state:
-            st.session_state["combat_multipliers"] = {
-                "satin": 1.0, "thread": 1.0, "artisan vision": 1.0,
-                "charm design": 1.0, "charm guide": 1.0,
-                "forgehammer": 1.0, "mithril": 1.0, "mythic hero gear": 1.0
-            }
+        if run_prio:
+            with st.spinner("Simulating combat stat needs across Hero Gear, Charms, and Governor Gear..."):
+                base_mat = np.array([
+                    [my_ia, my_id, my_il, my_ih],
+                    [my_ca, my_cd, my_cl, my_ch],
+                    [my_aa, my_ad, my_al, my_ah]
+                ], dtype=float)
+                base_sc, _, _, _ = evaluate_upgrade_matchup(base_mat, int(prio_mc_runs))
 
-        # --- TOP ACTION BAR: LIVE INVENTORY SYNC + COMBAT GRADIENT ENGINE ---
-        st_act1, st_act2, st_act3 = st.columns([1.4, 1.8, 1.0])
-        with st_act1:
-            sync_inv_live = st.toggle(
-                "Auto-Sync Inventory from Upgrade Tabs",
-                value=True,
-                help="Pulls live Satin, Threads, Vision, Guides, Designs, Forgehammers, and Mithril from Tabs 3-5.",
-                key="st_sync_inv"
+                # 1. Measure 12-stat combat gradients (Combat Score per +1% stat)
+                grads = np.zeros((3, 4), dtype=float)
+                bump = 30.0
+                for r_i in range(3):
+                    for c_i in range(4):
+                        test_m = np.copy(base_mat)
+                        test_m[r_i, c_i] += bump
+                        sc, _, _, _ = evaluate_upgrade_matchup(test_m, int(prio_mc_runs))
+                        grads[r_i, c_i] = max(0.5, (sc - base_sc) / bump)
+
+                # Hidden baseline weights just to compare material costs fairly across systems
+                COST_WEIGHT = {
+                    "satin": 2.0, "thread": 200.0, "vision": 1000.0,
+                    "guide": 1000.0, "design": 1000.0,
+                    "hammer": 2500.0, "mithril": 10000.0, "mythic_piece": 250000.0
+                }
+
+                priorities = []
+                troop_list = ["infantry", "cavalry", "archer"]
+
+                # --- A. HERO GEAR (Mastery & Ascension per Piece) ---
+                hg_state = {
+                    "infantry": {"Helm": inf_helm, "Gloves": inf_gloves, "Chest": inf_chest, "Boots": inf_boots},
+                    "cavalry":  {"Helm": cav_helm, "Gloves": cav_gloves, "Chest": cav_chest, "Boots": cav_boots},
+                    "archer":   {"Helm": arc_helm, "Gloves": arc_gloves, "Chest": arc_chest, "Boots": arc_boots},
+                }
+                for r_i, troop in enumerate(troop_list):
+                    for slot, col_i, stat_lbl in [("Helm", 2, "Lethality"), ("Boots", 2, "Lethality"), ("Gloves", 3, "Health"), ("Chest", 3, "Health")]:
+                        p = hg_state[troop][slot]
+                        cur_stat = (get_hero_gear_stat(p["tier"], p["lvl"]) * 100.0) * (1.0 + p["mastery"] * 0.10)
+
+                        # Next Mastery Step
+                        if p["mastery"] < 20:
+                            nxt_stat = (get_hero_gear_stat(p["tier"], p["lvl"]) * 100.0) * (1.0 + (p["mastery"] + 1) * 0.10)
+                            req_h = (p["mastery"] + 1) * 10
+                            req_p = max(0, p["mastery"] - 9)
+                            cost = (req_h * COST_WEIGHT["hammer"]) + (req_p * COST_WEIGHT["mythic_piece"])
+                            gain = (nxt_stat - cur_stat) * grads[r_i, col_i]
+                            buy_str = "Forgehammers" + (" + Mythic Gear" if req_p > 0 else "")
+                            priorities.append({
+                                "Category": "🛡️ Hero Gear",
+                                "Target": f"{troop.capitalize()} {slot} ({stat_lbl})",
+                                "Next Step": f"Mastery {p['mastery']} ➔ {p['mastery'] + 1}",
+                                "Buy in Stores": buy_str,
+                                "Raw ROI": gain / max(1.0, cost)
+                            })
+
+                        # Next Ascension Gate (if sitting at a gate level)
+                        if p["lvl"] in ascension_table:
+                            req_m_lvl, req_mith, req_p = ascension_table[p["lvl"]]
+                            nxt_t = "Red" if (p["lvl"] == 100 and p["tier"] == "Mythic") else p["tier"]
+                            nxt_stat = (get_hero_gear_stat(nxt_t, p["lvl"] + 1) * 100.0) * (1.0 + p["mastery"] * 0.10)
+                            cost = (req_mith * COST_WEIGHT["mithril"]) + (req_p * COST_WEIGHT["mythic_piece"])
+                            gain = max(0.01, nxt_stat - cur_stat) * grads[r_i, col_i]
+                            buy_parts = []
+                            if req_mith > 0: buy_parts.append("Mithril")
+                            if req_p > 0: buy_parts.append("Mythic Gear")
+                            priorities.append({
+                                "Category": "🛡️ Hero Gear",
+                                "Target": f"{troop.capitalize()} {slot} (Ascend)",
+                                "Next Step": f"Lv {p['lvl']} ➔ {p['lvl'] + 1} ({nxt_t})",
+                                "Buy in Stores": " + ".join(buy_parts) if buy_parts else "Gear XP",
+                                "Raw ROI": gain / max(1.0, cost)
+                            })
+
+                # --- B. CHARMS (Best Next Slot per Troop Class) ---
+                for r_i, troop in enumerate(troop_list):
+                    best_ch = None
+                    for s_idx, lvl in enumerate(current_charms[troop]):
+                        if lvl >= 22:
+                            continue
+                        nxt = lvl + 1
+                        req_g = charm_atlas["guides"][nxt]
+                        req_d = charm_atlas["designs"][nxt]
+                        cost = (req_g * COST_WEIGHT["guide"]) + (req_d * COST_WEIGHT["design"])
+                        gain = charm_atlas["deltas"][nxt] * (grads[r_i, 2] + grads[r_i, 3])
+                        roi = gain / max(1.0, cost)
+                        if best_ch is None or roi > best_ch["Raw ROI"]:
+                            best_ch = {
+                                "Category": "⚡ Charms",
+                                "Target": f"{troop.capitalize()} Charms (Slot #{s_idx + 1})",
+                                "Next Step": f"Lv {lvl} ➔ {nxt}",
+                                "Buy in Stores": "Charm Guides & Designs",
+                                "Raw ROI": roi
+                            }
+                    if best_ch:
+                        priorities.append(best_ch)
+
+                # --- C. GOVERNOR GEAR (Best Next Piece per Troop Class, incl. 3pc/6pc Set Lookahead) ---
+                all_6_gv = list(current_gov["infantry"]) + list(current_gov["cavalry"]) + list(current_gov["archer"])
+                s_desc = sorted(all_6_gv, reverse=True)
+                c3, c6 = s_desc[2], s_desc[5]
+                total_army_grad = float(np.sum(grads))
+
+                for r_i, troop in enumerate(troop_list):
+                    best_gv = None
+                    for p_idx, lvl in enumerate(current_gov[troop]):
+                        if lvl >= len(gov_names) - 1:
+                            continue
+                        nxt = lvl + 1
+                        req_s, req_t, req_v = gov_atlas["satin"][nxt], gov_atlas["threads"][nxt], gov_atlas["vision"][nxt]
+                        cost = (req_s * COST_WEIGHT["satin"]) + (req_t * COST_WEIGHT["thread"]) + (req_v * COST_WEIGHT["vision"])
+
+                        set_credit = 0.0
+                        if lvl == c6:
+                            jump = max(0.0, (gov_atlas["set_bonuses"][nxt] - gov_atlas["set_bonuses"][c6]) * 0.50)
+                            set_credit += jump / float(max(1, sum(1 for x in all_6_gv if x == c6)))
+                        if lvl == c3:
+                            jump = max(0.0, (gov_atlas["set_bonuses"][nxt] - gov_atlas["set_bonuses"][c3]) * 0.50)
+                            set_credit += jump / float(max(1, 3 - sum(1 for x in all_6_gv if x >= nxt)))
+
+                        gain = (gov_atlas["deltas"][nxt] * float(np.sum(grads[r_i, :]))) + (set_credit * total_army_grad)
+                        roi = gain / max(1.0, cost)
+
+                        buy_parts = ["Satin", "Gilded Threads"]
+                        if req_v > 0:
+                            buy_parts.append("Artisan's Vision")
+
+                        if best_gv is None or roi > best_gv["Raw ROI"]:
+                            best_gv = {
+                                "Category": "👑 Governor Gear",
+                                "Target": f"{troop.capitalize()} Gov Gear (Piece #{p_idx + 1})",
+                                "Next Step": f"{gov_names[lvl]} ➔ {gov_names[nxt]}",
+                                "Buy in Stores": ", ".join(buy_parts),
+                                "Raw ROI": roi
+                            }
+                    if best_gv:
+                        priorities.append(best_gv)
+
+                # Normalize scores to 0–100 and store in session state
+                priorities.sort(key=lambda x: x["Raw ROI"], reverse=True)
+                max_roi = max((p["Raw ROI"] for p in priorities), default=1.0)
+                for rank_i, p in enumerate(priorities, 1):
+                    p["Rank"] = rank_i
+                    p["Priority Score"] = round((p["Raw ROI"] / max(1e-9, max_roi)) * 100.0, 1)
+
+                st.session_state["simple_prio_results"] = priorities
+                st.session_state["simple_prio_grads"] = grads
+
+        # --- DISPLAY RESULTS ---
+        if "simple_prio_results" in st.session_state and st.session_state["simple_prio_results"]:
+            res = st.session_state["simple_prio_results"]
+
+            st.markdown("### 🏆 Top 3 Priorities Right Now")
+            top_cols = st.columns(3)
+            for idx_t, item in enumerate(res[:3]):
+                with top_cols[idx_t]:
+                    with st.container(border=True):
+                        st.markdown(f"**#{idx_t + 1} — {item['Category']}**")
+                        st.markdown(f"#### {item['Target']}")
+                        st.caption(f"Next: {item['Next Step']}")
+                        st.success(f"🛒 **Buy:** {item['Buy in Stores']}")
+
+            st.markdown("### 📋 Full Upgrade Priority List")
+            df_prio = pd.DataFrame(res)[["Rank", "Category", "Target", "Next Step", "Buy in Stores", "Priority Score"]]
+            st.dataframe(
+                df_prio,
+                column_config={
+                    "Priority Score": st.column_config.ProgressColumn(
+                        "Priority Score", format="%.1f", min_value=0.0, max_value=100.0
+                    )
+                },
+                hide_index=True,
+                use_container_width=True
             )
-        with st_act3:
-            st_mc_runs = st.number_input("Gradient MC Runs", 20, 200, 60, step=20, key="st_mc_runs")
 
-        if sync_inv_live:
-            live_wallet_map = {
-                "satin": int(inv_satin),
-                "thread": int(inv_threads),
-                "artisan vision": int(inv_vision),
-                "charm design": int(inv_designs),
-                "charm guide": int(inv_guides),
-                "forgehammer": int(inv_hammers),
-                "mithril": int(inv_mithril),
-            }
-            for row in st.session_state["store_ledger"]:
-                k_low = row["Item"].lower()
-                if k_low in live_wallet_map:
-                    row["Inventory"] = live_wallet_map[k_low]
-
-        with st_act2:
-            if st.button("🧭 Calculate Combat Need Multipliers (From Battle Sim)", type="primary", use_container_width=True, key="st_calc_combat_btn"):
-                with st.spinner("Measuring combat ROI per gem across Hero Gear, Charms, and Governor Gear..."):
-                    base_mat = np.array([
-                        [my_ia, my_id, my_il, my_ih],
-                        [my_ca, my_cd, my_cl, my_ch],
-                        [my_aa, my_ad, my_al, my_ah]
-                    ], dtype=float)
-                    base_sc, _, _, _ = evaluate_upgrade_matchup(base_mat, int(st_mc_runs))
-
-                    # 1. Measure 12-stat gradients (combat score per +1%)
-                    grads = np.zeros((3, 4), dtype=float)
-                    bump = 30.0
-                    for r_i in range(3):
-                        for c_i in range(4):
-                            test_m = np.copy(base_mat)
-                            test_m[r_i, c_i] += bump
-                            sc, _, _, _ = evaluate_upgrade_matchup(test_m, int(st_mc_runs))
-                            grads[r_i, c_i] = max(0.5, (sc - base_sc) / bump)
-
-                    st.session_state["store_last_grads"] = grads
-
-                    gem_map = {r["Item"].lower(): float(r["Base Gem Value"]) for r in st.session_state["store_ledger"]}
-                    gem_map["mythic hero gear"] = 250000.0
-
-                    # 2. Best next upgrade ROI/gem for HERO GEAR (Mastery & Ascension)
-                    hg_state = {
-                        "infantry": {"Helm": inf_helm, "Gloves": inf_gloves, "Chest": inf_chest, "Boots": inf_boots},
-                        "cavalry":  {"Helm": cav_helm, "Gloves": cav_gloves, "Chest": cav_chest, "Boots": cav_boots},
-                        "archer":   {"Helm": arc_helm, "Gloves": arc_gloves, "Chest": arc_chest, "Boots": arc_boots},
-                    }
-                    hg_best_roi, mithril_best_roi = 0.0, 0.0
-                    for r_i, troop in enumerate(["infantry", "cavalry", "archer"]):
-                        for slot, col_i in [("Helm", 2), ("Boots", 2), ("Gloves", 3), ("Chest", 3)]:
-                            p = hg_state[troop][slot]
-                            cur_stat = (get_hero_gear_stat(p["tier"], p["lvl"]) * 100.0) * (1.0 + p["mastery"] * 0.10)
-                            if p["mastery"] < 20:
-                                nxt_stat = (get_hero_gear_stat(p["tier"], p["lvl"]) * 100.0) * (1.0 + (p["mastery"] + 1) * 0.10)
-                                req_h = (p["mastery"] + 1) * 10
-                                req_p = max(0, p["mastery"] - 9)
-                                g_cost = (req_h * gem_map.get("forgehammer", 2500)) + (req_p * gem_map["mythic hero gear"])
-                                roi = ((nxt_stat - cur_stat) * grads[r_i, col_i]) / max(1.0, g_cost)
-                                hg_best_roi = max(hg_best_roi, roi)
-                            if p["lvl"] in ascension_table:
-                                _, req_m, req_p = ascension_table[p["lvl"]]
-                                nxt_t = "Red" if (p["lvl"] == 100 and p["tier"] == "Mythic") else p["tier"]
-                                nxt_stat = (get_hero_gear_stat(nxt_t, p["lvl"] + 1) * 100.0) * (1.0 + p["mastery"] * 0.10)
-                                g_cost = (req_m * gem_map.get("mithril", 10000)) + (req_p * gem_map["mythic hero gear"])
-                                roi = ((nxt_stat - cur_stat) * grads[r_i, col_i]) / max(1.0, g_cost)
-                                mithril_best_roi = max(mithril_best_roi, roi)
-
-                    # 3. Best next upgrade ROI/gem for CHARMS
-                    ch_best_roi = 0.0
-                    for r_i, troop in enumerate(["infantry", "cavalry", "archer"]):
-                        for lvl in current_charms[troop]:
-                            if lvl < 22:
-                                nxt = lvl + 1
-                                delta = charm_atlas["deltas"][nxt]
-                                g_cost = (charm_atlas["guides"][nxt] * gem_map.get("charm guide", 1000)) + (charm_atlas["designs"][nxt] * gem_map.get("charm design", 1000))
-                                roi = (delta * (grads[r_i, 2] + grads[r_i, 3])) / max(1.0, g_cost)
-                                ch_best_roi = max(ch_best_roi, roi)
-
-                    # 4. Best next upgrade ROI/gem for GOVERNOR GEAR (incl. 3pc/6pc lookahead)
-                    gv_best_roi = 0.0
-                    all_6_gv = list(current_gov["infantry"]) + list(current_gov["cavalry"]) + list(current_gov["archer"])
-                    s_desc = sorted(all_6_gv, reverse=True)
-                    c3, c6 = s_desc[2], s_desc[5]
-                    total_army_grad = float(np.sum(grads))
-                    for r_i, troop in enumerate(["infantry", "cavalry", "archer"]):
-                        for lvl in current_gov[troop]:
-                            if lvl < len(gov_names) - 1:
-                                nxt = lvl + 1
-                                base_d = gov_atlas["deltas"][nxt]
-                                set_credit = 0.0
-                                if lvl == c6:
-                                    jump = max(0.0, (gov_atlas["set_bonuses"][nxt] - gov_atlas["set_bonuses"][c6]) * 0.50)
-                                    set_credit += jump / float(max(1, sum(1 for x in all_6_gv if x == c6)))
-                                if lvl == c3:
-                                    jump = max(0.0, (gov_atlas["set_bonuses"][nxt] - gov_atlas["set_bonuses"][c3]) * 0.50)
-                                    set_credit += jump / float(max(1, 3 - sum(1 for x in all_6_gv if x >= nxt)))
-                                g_cost = (
-                                    gov_atlas["satin"][nxt] * gem_map.get("satin", 2) +
-                                    gov_atlas["threads"][nxt] * gem_map.get("thread", 200) +
-                                    gov_atlas["vision"][nxt] * gem_map.get("artisan vision", 1000)
-                                )
-                                c_gain = (base_d * float(np.sum(grads[r_i, :]))) + (set_credit * total_army_grad)
-                                gv_best_roi = max(gv_best_roi, c_gain / max(1.0, g_cost))
-
-                    # Normalize tracks around mean = 1.0x (clamped 0.5x to 2.5x so it guides without breaking IVS)
-                    track_rois = [x for x in [hg_best_roi, ch_best_roi, gv_best_roi] if x > 0]
-                    mean_roi = float(np.mean(track_rois)) if track_rois else 1.0
-                    norm = lambda val: float(np.clip(val / mean_roi, 0.50, 2.50)) if val > 0 else 1.0
-
-                    m_hg = norm(hg_best_roi)
-                    m_mi = norm(mithril_best_roi) if mithril_best_roi > 0 else m_hg
-                    m_ch = norm(ch_best_roi)
-                    m_gv = norm(gv_best_roi)
-
-                    st.session_state["combat_multipliers"] = {
-                        "satin": m_gv, "thread": m_gv, "artisan vision": m_gv,
-                        "charm design": m_ch, "charm guide": m_ch,
-                        "forgehammer": m_hg, "mithril": m_mi, "mythic hero gear": max(m_hg, m_mi)
-                    }
-                    st.success(f"Combat Multipliers Updated ➔ Hero Gear: **{m_hg:.2f}x** | Charms: **{m_ch:.2f}x** | Gov Gear: **{m_gv:.2f}x**")
-
-        # Show live stat need heatmap if computed
-        if "store_last_grads" in st.session_state:
-            with st.expander("📊 Active Battle Sim Stat Needs (Combat Score per +1% Stat)", expanded=False):
+            with st.expander("📊 Breakdown: Which Stats Your Army Needs Most", expanded=False):
                 g_df = pd.DataFrame(
-                    st.session_state["store_last_grads"],
+                    st.session_state["simple_prio_grads"],
                     index=["Infantry", "Cavalry", "Archers"],
                     columns=["Attack", "Defense", "Lethality", "Health"]
                 )
                 st.dataframe(g_df.style.format("{:,.1f}"), use_container_width=True)
-
-        # --- ENGINE TUNING CONTROLS ---
-        st.markdown("### ⚙️ Mathematical Engine Tuning")
-        t_col1, t_col2, t_col3, t_col4, t_col5 = st.columns(5)
-        with t_col1:
-            use_combat = st.toggle("Apply Combat Multiplier", value=True, help="Weights items by live Battle Sim ROI per gem.")
-        with t_col2:
-            use_demand = st.toggle("Apply Demand Index", value=True, help="Scales by current inventory deficits vs. Goal.")
-        with t_col3:
-            use_scarcity = st.toggle("Apply Scarcity Index", value=True, help="Scales by weekly limits and supply lines.")
-        with t_col4:
-            use_weighting = st.toggle("Apply Custom Weights", value=True, help="Applies secondary event weights (e.g., Mithril 1.25x).")
-        with t_col5:
-            hide_completed = st.checkbox("Hide 0 Priority Items", value=True)
-
-        st.markdown("---")
-
-        # --- LEDGER & IVS CALCULATION ---
-        display_ledger_data = []
-        computed_true_values = {}
-        c_mults = st.session_state["combat_multipliers"]
-
-        for row in st.session_state["store_ledger"]:
-            item_lower = row["Item"].lower()
-            goal = max(1, row["Goal"])
-            demand_factor = max(0.0, (goal - row["Inventory"]) / float(goal)) * 10.0
-            scarcity_factor = (1.0 / max(1, row["Weekly Limit"] * row["Global Sources"])) * 1000.0
-            log_si_factor = math.log10(max(scarcity_factor, 1.1))
-            combat_mult = c_mults.get(item_lower, 1.0) if use_combat else 1.0
-
-            d_index = demand_factor if use_demand else 1.0
-            log_si = log_si_factor if use_scarcity else 1.0
-
-            mod_gem_value = row["Base Gem Value"] * d_index * log_si * combat_mult
-            computed_true_values[item_lower] = mod_gem_value
-
-            display_ledger_data.append({
-                "Item": row["Item"],
-                "Inventory": row["Inventory"],
-                "Goal": row["Goal"],
-                "Base Gem Value": row["Base Gem Value"],
-                "Combat Mult": round(combat_mult, 2),
-                "Demand Index": round(demand_factor, 2),
-                "Modified Gem Value": round(mod_gem_value, 1)
-            })
-
-        edited_inv = st.data_editor(
-            display_ledger_data,
-            disabled=["Item", "Combat Mult", "Demand Index", "Modified Gem Value"],
-            hide_index=True,
-            use_container_width=True,
-            key="store_ledger_editor"
-        )
-        for idx, row in enumerate(edited_inv):
-            st.session_state["store_ledger"][idx]["Inventory"] = int(row["Inventory"])
-            st.session_state["store_ledger"][idx]["Goal"] = int(row["Goal"])
-            st.session_state["store_ledger"][idx]["Base Gem Value"] = float(row["Base Gem Value"])
-
-        # Background Constants
-        computed_true_values["5 min speedup"] = 0.5
-        computed_true_values["1hr speedup"] = 60.0
-        computed_true_values["100 gems"] = 100.0
-        computed_true_values["gear chest"] = 500.0
-        computed_true_values["g1 widget"] = 3600.0
-        computed_true_values["g2 widget"] = 4500.0
-        computed_true_values["taming mark advanced"] = 4500.0
-        computed_true_values["pet medallion"] = 1500.0
-        computed_true_values["pet chest"] = 1500.0
-        computed_true_values["mythic hero gear"] = 250000.0 * (c_mults.get("mythic hero gear", 1.0) if use_combat else 1.0)
-
-        def lookup_item_val(item_key):
-            inv_idx = next((i for i, x in enumerate(st.session_state["store_ledger"]) if x["Item"].lower() == item_key), None)
-            if not use_demand and not use_scarcity and not use_combat:
-                return st.session_state["store_ledger"][inv_idx]["Base Gem Value"] if inv_idx is not None else computed_true_values[item_key]
-            return computed_true_values[item_key]
-
-        # --- SUB-TABS: PERMANENT SHOPS vs. LIMITED-TIME EVENT SHOPS ---
-        sub_std, sub_event = st.tabs(["🏛️ Permanent Shops", "🎪 Limited-Time Event Shops"])
-
-        with sub_std:
-            st.subheader("Standard Resource Exchanges")
-            shops = {
-                "Swordland Shop (Swordland Coins)": {
-                    "satin": 1, "thread": 100, "forgehammer": 1250, "general mythic shard": 2500,
-                    "artisan vision": 500, "charm design": 500, "charm guide": 500
-                },
-                "Alliance Champ Shop (Champ Coins)": {
-                    "satin": 1, "thread": 100, "pet medallion": 1500, "taming mark advanced": 3000
-                },
-                "Arena Shop (Arena Tokens)": {
-                    "mythic hero gear": 12500, "forgehammer": 2500, "general mythic shard": 2500,
-                    "pet medallion": 2400, "taming mark advanced": 4800, "mithril": 10000
-                },
-                "Kingdom of Power Shop (KVK Coins)": {
-                    "truegold": 2, "general mythic shard": 25, "artisan vision": 6,
-                    "charm design": 6, "charm guide": 6
-                },
-                "Trial Shop (Trial Crystals)": {
-                    "mithril": 2500, "general mythic shard": 500, "charm design": 250, "charm guide": 250
-                },
-                "Tidal Shop (Tidal Coins)": {
-                    "satin": 1, "thread": 100, "forgehammer": 1250, "general mythic shard": 2500,
-                    "pet medallion": 1500, "taming mark advanced": 3000, "artisan vision": 500,
-                    "charm design": 500, "charm guide": 500
-                },
-                "Mystery Shop (Mystery Badges)": {
-                    "hero widget": 500, "forgehammer": 250, "general mythic shard": 500
-                }
-            }
-
-            std_col1, std_col2 = st.columns(2)
-            for idx, (shop_name, inventory) in enumerate(shops.items()):
-                with (std_col1 if idx % 2 == 0 else std_col2):
-                    st.markdown(f"**{shop_name}**")
-                    res = []
-                    for item, cost in inventory.items():
-                        if item in computed_true_values:
-                            score = lookup_item_val(item) / float(cost)
-                            if hide_completed and score <= 0:
-                                continue
-                            res.append({"Item": item.title(), "Cost": cost, "Priority Score": score})
-
-                    if res:
-                        df = pd.DataFrame(res).sort_values(by="Priority Score", ascending=False)
-                        st.dataframe(
-                            df,
-                            column_config={"Priority Score": st.column_config.ProgressColumn("Priority Score", format="%.2f", min_value=0, max_value=float(df["Priority Score"].max()))},
-                            hide_index=True, use_container_width=True
-                        )
-                    else:
-                        st.success("All items completed.")
-
-        with sub_event:
-            st.subheader("🎪 Active Special Event Operations")
-            ev_col1, ev_col2, ev_col3 = st.columns(3)
-
-            with ev_col1:
-                st.markdown("### 🏆 Elysium Shop")
-                elysium_shop = {
-                    "forgehammer": 40, "artisan vision": 15, "charm design": 22,
-                    "charm guide": 22, "truegold": 15, "gear chest": 42, "general mythic shard": 75
-                }
-                ely_res = []
-                for item, cost in elysium_shop.items():
-                    if item in computed_true_values:
-                        score = lookup_item_val(item) / float(cost)
-                        if hide_completed and score <= 0:
-                            continue
-                        ely_res.append({"Item": item.title(), "Elysium Cost": cost, "Priority Score": score})
-                if ely_res:
-                    df_ely = pd.DataFrame(ely_res).sort_values(by="Priority Score", ascending=False)
-                    st.dataframe(
-                        df_ely,
-                        column_config={"Priority Score": st.column_config.ProgressColumn("Priority Score", format="%.2f", min_value=0, max_value=float(df_ely["Priority Score"].max()))},
-                        hide_index=True, use_container_width=True
-                    )
-                else:
-                    st.info("Elysium goals finalized.")
-
-            with ev_col2:
-                st.markdown("### 🍾 Champagne Bundles")
-                champagne_shop = {
-                    "mithril": (3, 20000), "hero widget": (10, 1000), "g2 widget": (10, 850),
-                    "g1 widget": (10, 700), "forgehammer": (10, 500), "pet medallion": (5, 1000),
-                    "taming mark advanced": (2, 2000), "general mythic shard": (10, 1000),
-                    "artisan vision": (10, 350), "charm design": (10, 350), "charm guide": (10, 350)
-                }
-                champ_res = []
-                for item, (qty, cost) in champagne_shop.items():
-                    if item in computed_true_values:
-                        val = lookup_item_val(item)
-                        if use_weighting and item == "mithril":
-                            val *= 1.25
-                        tot_v = val * qty
-                        if hide_completed and tot_v <= 0:
-                            continue
-                        champ_res.append({
-                            "Pack Asset": item.title(), "Qty": qty, "Ticket Cost": cost,
-                            "Total Value": tot_v, "Priority Score": tot_v / float(cost)
-                        })
-                if champ_res:
-                    df_champ = pd.DataFrame(champ_res).sort_values(by="Priority Score", ascending=False)
-                    st.dataframe(
-                        df_champ,
-                        column_config={
-                            "Ticket Cost": st.column_config.NumberColumn("Ticket Cost", format="%d"),
-                            "Total Value": st.column_config.NumberColumn("Total Value", format="%.0f"),
-                            "Priority Score": st.column_config.ProgressColumn("Priority Score", format="%.4f", min_value=0, max_value=float(df_champ["Priority Score"].max()))
-                        },
-                        hide_index=True, use_container_width=True
-                    )
-                else:
-                    st.info("Champagne goals finalized.")
-
-            with ev_col3:
-                st.markdown("### ⛺ Adventure Stall")
-                adventure_stall = [
-                    {"name": "Truegold (Hot)", "base_key": "truegold", "qty": 37, "cost": 30},
-                    {"name": "General Mythic Shard (Hot)", "base_key": "general mythic shard", "qty": 10, "cost": 50},
-                    {"name": "Forgehammer (Hot)", "base_key": "forgehammer", "qty": 45, "cost": 100},
-                    {"name": "Forgehammer (Standard)", "base_key": "forgehammer", "qty": 18, "cost": 50},
-                    {"name": "Mithril (Standard)", "base_key": "mithril", "qty": 1, "cost": 40},
-                    {"name": "Charm Guide", "base_key": "charm guide", "qty": 15, "cost": 20},
-                    {"name": "Charm Design", "base_key": "charm design", "qty": 15, "cost": 20},
-                    {"name": "Artisan Vision", "base_key": "artisan vision", "qty": 16, "cost": 20},  # FIXED key
-                    {"name": "Governor Thread", "base_key": "thread", "qty": 75, "cost": 20},
-                    {"name": "Governor Satin", "base_key": "satin", "qty": 7500, "cost": 20},
-                    {"name": "Advanced Taming Mark", "base_key": "taming mark advanced", "qty": 7, "cost": 100},
-                    {"name": "Pet Chest", "base_key": "pet chest", "qty": 5, "cost": 25},
-                ]
-                adv_res = []
-                for deal in adventure_stall:
-                    item = deal["base_key"]
-                    if item in computed_true_values:
-                        val = lookup_item_val(item)
-                        if use_weighting and item == "mithril":
-                            val *= 1.25
-                        tot_v = val * deal["qty"]
-                        if hide_completed and tot_v <= 0:
-                            continue
-                        adv_res.append({
-                            "Deal": deal["name"], "Qty": deal["qty"], "Shells": deal["cost"],
-                            "Total Value": tot_v, "Priority Score": tot_v / float(deal["cost"])
-                        })
-                if adv_res:
-                    df_adv = pd.DataFrame(adv_res).sort_values(by="Priority Score", ascending=False)
-                    st.dataframe(
-                        df_adv,
-                        column_config={
-                            "Shells": st.column_config.NumberColumn("Shells", format="%d"),
-                            "Total Value": st.column_config.NumberColumn("Total Value", format="%.0f"),
-                            "Priority Score": st.column_config.ProgressColumn("Priority Score", format="%.2f", min_value=0, max_value=float(df_adv["Priority Score"].max()))
-                        },
-                        hide_index=True, use_container_width=True
-                    )
-                else:
-                    st.info("Adventure Stall goals finalized.")
-
-            st.markdown("---")
-            st.subheader("🌊 Wavebound Voyage Chest Probability Matrix")
-            v_charms_common  = (computed_true_values.get("charm design", 0) * 3) + (computed_true_values.get("100 gems", 0) * 2) + (computed_true_values.get("5 min speedup", 0) * 12)
-            v_charms_premium = (computed_true_values.get("charm design", 0) * 6) + (computed_true_values.get("charm guide", 0) * 3) + (computed_true_values.get("1hr speedup", 0) * 4)
-            v_charms_exq     = (computed_true_values.get("charm design", 0) * 9) + (computed_true_values.get("charm guide", 0) * 9) + (computed_true_values.get("general mythic shard", 0) * 2)
-            v_charms_mythic  = (computed_true_values.get("charm design", 0) * 30) + (computed_true_values.get("charm guide", 0) * 30) + (computed_true_values.get("general mythic shard", 0) * 6)
-
-            v_gear_common  = (computed_true_values.get("thread", 0) * 14) + (computed_true_values.get("satin", 0) * 900) + (computed_true_values.get("5 min speedup", 0) * 12)
-            v_gear_premium = (computed_true_values.get("thread", 0) * 35) + (computed_true_values.get("satin", 0) * 3500) + (computed_true_values.get("1hr speedup", 0) * 3)
-            v_gear_exq     = (computed_true_values.get("gear chest", 0) * 7) + (computed_true_values.get("artisan vision", 0) * 8) + (computed_true_values.get("general mythic shard", 0) * 2)
-            v_gear_mythic  = (computed_true_values.get("gear chest", 0) * 21) + (computed_true_values.get("artisan vision", 0) * 21) + (computed_true_values.get("general mythic shard", 0) * 6)
-
-            merge_prem_c = ((0.75 * v_charms_exq) + (0.25 * v_charms_mythic)) / 3.0
-            ev_charms_prem = max(v_charms_premium, merge_prem_c)
-            ev_charms_comm = max(v_charms_common, ev_charms_prem / 3.0)
-
-            merge_prem_g = ((0.75 * v_gear_exq) + (0.25 * v_gear_mythic)) / 3.0
-            ev_gear_prem = max(v_gear_premium, merge_prem_g)
-            ev_gear_comm = max(v_gear_common, ev_gear_prem / 3.0)
-
-            st.table(pd.DataFrame([
-                {"Event Track": "Wavebound Voyage Charms", "Common EV": round(ev_charms_comm, 1), "Premium EV": round(ev_charms_prem, 1), "Exquisite EV": round(v_charms_exq, 1), "Mythic EV": round(v_charms_mythic, 1), "Merge Advice": "MERGE FOR EXQ/MYTHIC" if merge_prem_c > v_charms_premium else "OPEN CHESTS IMMEDIATELY"},
-                {"Event Track": "Wavebound Voyage Gov Gear", "Common EV": round(ev_gear_comm, 1), "Premium EV": round(ev_gear_prem, 1), "Exquisite EV": round(v_gear_exq, 1), "Mythic EV": round(v_gear_mythic, 1), "Merge Advice": "MERGE FOR EXQ/MYTHIC" if merge_prem_g > v_gear_premium else "OPEN CHESTS IMMEDIATELY"}
-            ]).set_index("Event Track"))
-
+        else:
+            st.info("Sync your matchup from **Tab 1 (Battle Sim)**, check your gear levels in Tabs 3–5, then click **Find My Top Purchase Priorities**.")
 
     # =========================================================================
     # --- TAB 6: USER MANUAL ---
