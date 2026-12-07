@@ -283,8 +283,8 @@ class SideCombatState:
             for t in skill.get('targets', [0, 1, 2]):
                 self.base_class_reduct[t] *= max(0.0, 1.0 - val)
 
-    def roll_round_procs(self, round_idx, alive_classes=3):
-        round_dmg_bonus = 1.0 + self.base_dmg_up
+def roll_round_procs(self, round_idx, alive_classes=3, alive_set=None):
+        round_dmg_bonus = self.base_dmg_up          # <-- Now additive delta (0.0 base)
         class_dmg_bonus = np.zeros(3)
         enemy_taken_bonus = self.base_enemy_taken_up
         round_reduct = self.base_dmg_reduction
@@ -305,7 +305,10 @@ class SideCombatState:
                 eff_chance = 1.0 - ((1.0 - base_chance) ** alive_classes) if (proc.get('per_troop_type', False) and alive_classes > 0) else base_chance
                 if np.random.rand() < eff_chance:
                     triggered = True
-            elif ptype in ['periodic_proc', 'timed_shield'] and (round_idx % proc.get('interval', 2) == 0):
+            elif ptype == 'timed_shield' and ((round_idx - 1) % proc.get('interval', 5) == 0):
+                # Shields fire on Round 1, 6, 11... so Alcar protects the opening volley
+                triggered = True
+            elif ptype == 'periodic_proc' and (round_idx % proc.get('interval', 4) == 0):
                 req_c = proc.get('req_class', None)
                 if req_c is None or alive_set is None or req_c in alive_set:
                     triggered = True
@@ -359,8 +362,7 @@ class SideCombatState:
                 for t in active.get('targets', [0, 1, 2]):
                     self.class_reduct[t] *= max(0.0, 1.0 - val)
 
-        return round_dmg_bonus, class_dmg_bonus, enemy_taken_bonus, round_reduct
-    
+        return round_dmg_bonus, class_dmg_bonus, enemy_taken_bonus, round_reduct   
 def apply_tg_troop_skills(attacker_idx, target_idx, att_tg, def_tg, base_dmg):
     """Applies TG3/TG5/TG8 active troop skills during each squad's strike."""
     dmg = base_dmg
@@ -437,21 +439,22 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
 
     for wave_data in rally_waves:
         attacker = wave_data.clone()
+        defender = current_garrison.clone()   # <-- Fresh copy so Wave 2 doesn't double-multiply widgets/joiners
         a_state = SideCombatState()
         d_state = SideCombatState()
 
         apply_widgets_and_specials(attacker, a_state, 'rally')
-        apply_widgets_and_specials(current_garrison, d_state, 'garrison')
+        apply_widgets_and_specials(defender, d_state, 'garrison')
 
         a_att_power = (attacker.true_base_stats[:, 0] * attacker.ui_multipliers[:, 0] * (1.0 + a_state.class_atk_mod) *
                        attacker.true_base_stats[:, 2] * attacker.ui_multipliers[:, 2]) / 100.0
-        d_att_power = (current_garrison.true_base_stats[:, 0] * current_garrison.ui_multipliers[:, 0] * (1.0 + d_state.class_atk_mod) *
-                       current_garrison.true_base_stats[:, 2] * current_garrison.ui_multipliers[:, 2]) / 100.0
+        d_att_power = (defender.true_base_stats[:, 0] * defender.ui_multipliers[:, 0] * (1.0 + d_state.class_atk_mod) *
+                       defender.true_base_stats[:, 2] * defender.ui_multipliers[:, 2]) / 100.0
 
         a_def_pool = (attacker.true_base_stats[:, 1] * attacker.ui_multipliers[:, 1] *
                       attacker.true_base_stats[:, 3] * attacker.ui_multipliers[:, 3]) / 100.0
-        d_def_pool = (current_garrison.true_base_stats[:, 1] * current_garrison.ui_multipliers[:, 1] *
-                      current_garrison.true_base_stats[:, 3] * current_garrison.ui_multipliers[:, 3]) / 100.0
+        d_def_pool = (defender.true_base_stats[:, 1] * defender.ui_multipliers[:, 1] *
+                      defender.true_base_stats[:, 3] * defender.ui_multipliers[:, 3]) / 100.0
 
         a_troops = np.copy(attacker.troops)
         d_troops = np.copy(current_garrison.troops)
@@ -482,7 +485,7 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                     army_factor_a = math.sqrt(a_troops[idx] * army_min)
                     type_bonus_a = counter_matrix[idx, d_target]
                     class_mult_a = 1.0 + a_state.class_dmg_up[idx] + a_class_dmg[idx]
-                    total_dmg_mult_a = a_dmg_bonus * class_mult_a * (1.0 + a_taken_bonus)
+                    total_dmg_mult_a = (1.0 + a_dmg_bonus + a_state.class_dmg_up[idx] + a_class_dmg[idx]) * (1.0 + a_taken_bonus)
 
                     dmg_a = (army_factor_a * (a_att_power[idx] / d_def_pool[d_target]) * type_bonus_a * total_dmg_mult_a) / 100.0
                     dmg_a *= d_reduct * d_state.class_reduct[d_target] * d_state.enemy_att_mult
@@ -495,7 +498,7 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                     army_factor_d = math.sqrt(d_troops[idx] * army_min)
                     type_bonus_d = counter_matrix[idx, a_target]
                     class_mult_d = 1.0 + d_state.class_dmg_up[idx] + d_class_dmg[idx]
-                    total_dmg_mult_d = d_dmg_bonus * class_mult_d * (1.0 + d_taken_bonus)
+                    total_dmg_mult_d = (1.0 + d_dmg_bonus + d_state.class_dmg_up[idx] + d_class_dmg[idx]) * (1.0 + d_taken_bonus)
 
                     dmg_d = (army_factor_d * (d_att_power[idx] / a_def_pool[a_target]) * type_bonus_d * total_dmg_mult_d) / 100.0
                     dmg_d *= a_reduct * a_state.class_reduct[a_target] * a_state.enemy_att_mult
