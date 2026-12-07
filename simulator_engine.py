@@ -283,7 +283,7 @@ class SideCombatState:
             for t in skill.get('targets', [0, 1, 2]):
                 self.base_class_reduct[t] *= max(0.0, 1.0 - val)
 
-def roll_round_procs(self, round_idx, alive_classes=3, alive_set=None):
+    def roll_round_procs(self, round_idx, alive_classes=3, alive_set=None):
         round_dmg_bonus = self.base_dmg_up          # <-- Now additive delta (0.0 base)
         class_dmg_bonus = np.zeros(3)
         enemy_taken_bonus = self.base_enemy_taken_up
