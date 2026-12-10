@@ -217,12 +217,12 @@ def load_hero_db():
 
     # --- EPIC JOINERS ---
     db['Gordon']  = {'skill1': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},   'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Fahd']    = {'skill1': {'type': 'dmg_reduction', 'val': 0.20},                'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Fahd']    = {'skill1': {'type': 'enemy_dmg_dwn', 'val': 0.20},                'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
     db['Chenko']  = {'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
     db['Yaenwoo'] = {'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
     db['Howard']  = {'skill1': {'type': 'dmg_reduction', 'val': 0.20},                'skill2': {'type': 'dmg_reduction', 'val': 0.20}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
     db['Amane']   = {'skill1': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},  'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Quinn']   = {'skill1': {'type': 'dmg_reduction', 'val': 0.20},                'skill2': {'type': 'dmg', 'val': 0.50}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Quinn']   = {'skill1': {'type': 'enemy_dmg_dwn', 'val': 0.20},                'skill2': {'type': 'dmg', 'val': 0.50}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
 
     return db
 
@@ -232,7 +232,8 @@ class SideCombatState:
         self.dodge = 0.0
         self.base_dmg_up = 0.0
         self.base_enemy_taken_up = 0.0
-        self.base_dmg_reduction = 1.0
+        self.base_dmg_reduct_sum = 0.0      # op 111: Howard, Quinn, Eric S2, Rosa S2
+        self.base_enemy_atk_down_sum = 0.0  # op 202: Eric S1, Fahd S1
         self.base_class_reduct = np.ones(3)
         self.class_atk_mod = np.zeros(3)      # <-- FIXED (was np.ones(3), which doubled all damage!)
         self.class_dmg_up = np.zeros(3)
@@ -271,8 +272,10 @@ class SideCombatState:
             self.class_dmg_up += np.array(skill.get('buffs', [0.0, 0.0, 0.0]))
         elif stype == 'enemy_taken_up':
             self.base_enemy_taken_up += val
-        elif stype in ['dmg_reduction', 'enemy_dmg_down']:
-            self.base_dmg_reduction *= max(0.0, 1.0 - val)
+        elif stype == 'dmg_reduction':
+            self.base_dmg_reduct_sum += val
+        elif stype == 'enemy_dmg_down':
+            self.base_enemy_atk_down_sum += val
         elif stype == 'special_stat':
             stat_idx = {'atk': 0, 'def': 1, 'defense': 1, 'leth': 2, 'lethality': 2, 'hp': 3, 'health': 3}.get(skill.get('stat'))
             if stat_idx is not None:
@@ -287,7 +290,7 @@ class SideCombatState:
         round_dmg_bonus = self.base_dmg_up          # <-- Now additive delta (0.0 base)
         class_dmg_bonus = np.zeros(3)
         enemy_taken_bonus = self.base_enemy_taken_up
-        round_reduct = self.base_dmg_reduction
+        round_reduct = 1.0 / ((1.0 + self.base_dmg_reduct_sum) * (1.0 + self.base_enemy_atk_down_sum))
         self.enemy_att_mult = 1.0
         self.class_reduct = np.copy(self.base_class_reduct)
 
