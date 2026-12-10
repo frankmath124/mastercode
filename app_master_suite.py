@@ -851,10 +851,8 @@ else:
                                 g_set = TroopSide(test_troops, np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets)
                                 ag, aa, gw = eval_pair(w_set, g_set)
                                 results_grid.append({
-                                    "Configuration": ...,
-                                    "Avg Survivors": ag,
-                                    "Attacker Retained": aa,
-                                    "Win Rate": gw,
+                                    "Configuration": f"Inf: {r[0]*100:.0f}% | Cav: {r[1]*100:.0f}% | Arc: {r[2]*100:.0f}%",
+                                    "Avg Survivors": ag, "Attacker Retained": aa, "Win Rate": gw,
                                     "Rate": (ag / max(1, s_g_total_troops)) * 100.0
                                 })
 
@@ -863,10 +861,10 @@ else:
                             w_set = build_waves()
                             for combo in itertools.combinations_with_replacement(pool, 4):
                                 g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], list(combo), s_g_tier, s_g_tg, s_g_widgets)
-                                ag, aa = eval_pair(w_set, g_set)
+                                ag, aa, gw = eval_pair(w_set, g_set)
                                 results_grid.append({
                                     "Configuration": ", ".join(combo),
-                                    "Avg Survivors": ag, "Attacker Retained": aa,
+                                    "Avg Survivors": ag, "Attacker Retained": aa, "Win Rate": gw,
                                     "Rate": (ag / max(1, s_g_total_troops)) * 100.0
                                 })
 
@@ -876,10 +874,10 @@ else:
                             for r in ratio_grid:
                                 test_w1 = [w1_cap * r[0], w1_cap * r[1], w1_cap * r[2]]
                                 w_set = build_waves(w1_troops_ov=test_w1)
-                                ag, aa = eval_pair(w_set, g_set)
+                                ag, aa, gw = eval_pair(w_set, g_set)
                                 results_grid.append({
                                     "Configuration": f"Wave 1 ➔ Inf: {r[0]*100:.0f}% | Cav: {r[1]*100:.0f}% | Arc: {r[2]*100:.0f}%",
-                                    "Avg Survivors": ag, "Attacker Retained": aa,
+                                    "Avg Survivors": ag, "Attacker Retained": aa, "Win Rate": gw,
                                     "Rate": (ag / max(1, s_g_total_troops)) * 100.0
                                 })
 
@@ -888,10 +886,10 @@ else:
                             g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets)
                             for combo in itertools.combinations_with_replacement(pool, 4):
                                 w_set = build_waves(w1_sups_ov=list(combo))
-                                ag, aa = eval_pair(w_set, g_set)
+                                ag, aa, gw = eval_pair(w_set, g_set)
                                 results_grid.append({
                                     "Configuration": f"Wave 1 ➔ {', '.join(combo)}",
-                                    "Avg Survivors": ag, "Attacker Retained": aa,
+                                    "Avg Survivors": ag, "Attacker Retained": aa, "Win Rate": gw,
                                     "Rate": (ag / max(1, s_g_total_troops)) * 100.0
                                 })
 
