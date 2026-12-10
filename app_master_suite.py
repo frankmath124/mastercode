@@ -834,22 +834,27 @@ else:
                         mc_n = int(s_opt_mc)
 
                         def eval_pair(w_set, g_set):
-                            gs, ats = 0.0, 0.0
+                            gs, ats, g_wins = 0.0, 0.0, 0
                             for _ in range(mc_n):
                                 fg, lgs = kingshot_multirally_sim2([w.clone() for w in w_set], g_set.clone())
-                                gs += float(np.sum(fg.troops))
+                                g_rem = float(np.sum(fg.troops))
+                                gs += g_rem
                                 ats += sum(float(np.sum(l['attacker_surviving'])) for l in lgs)
-                            return gs / mc_n, ats / mc_n
+                                if g_rem > 0:
+                                    g_wins += 1
+                            return gs / mc_n, ats / mc_n, (g_wins / float(mc_n)) * 100.0
 
                         if sim_opt_target == "Garrison: Troop Ratios":
                             w_set = build_waves()
                             for r in ratio_grid:
                                 test_troops = [s_g_total_troops * r[0], s_g_total_troops * r[1], s_g_total_troops * r[2]]
                                 g_set = TroopSide(test_troops, np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets)
-                                ag, aa = eval_pair(w_set, g_set)
+                                ag, aa, gw = eval_pair(w_set, g_set)
                                 results_grid.append({
-                                    "Configuration": f"Inf: {r[0]*100:.0f}% | Cav: {r[1]*100:.0f}% | Arc: {r[2]*100:.0f}%",
-                                    "Avg Survivors": ag, "Attacker Retained": aa,
+                                    "Configuration": ...,
+                                    "Avg Survivors": ag,
+                                    "Attacker Retained": aa,
+                                    "Win Rate": gw,
                                     "Rate": (ag / max(1, s_g_total_troops)) * 100.0
                                 })
 
@@ -912,15 +917,15 @@ else:
                             f"{best['Attacker Retained'] - avg_att_total_surv:+,.0f} Troops",
                             delta_color="inverse" if is_garrison_opt else "normal"
                         )
-                        ba3.metric("Optimal Garrison Survival %", f"{best['Rate']:.1f}%")
+                        ba3.metric("Optimal Garrison Win Rate", f"{best['Win Rate']:.1f}%", f"{best['Rate']:.1f}% Troops Left", delta_color="off")
 
                         st.markdown("### 🏆 Top 5 Matrix Configurations")
                         f_top_5 = [{
                             "Rank": idx_r + 1,
                             "Configuration": row["Configuration"],
-                            "Garrison Survivors": f"{row['Avg Survivors']:,.0f}",
-                            "Attacker Survivors": f"{row['Attacker Retained']:,.0f}",
-                            "Garrison Survival %": f"{row['Rate']:.1f}%"
+                            "Garrison Win Rate %": f"{row['Win Rate']:.1f}%",
+                            "Garrison Survivors": f"{row['Avg Survivors']:,.0f} ({row['Rate']:.1f}%)",
+                            "Attacker Survivors": f"{row['Attacker Retained']:,.0f}"
                         } for idx_r, row in enumerate(sorted_results[:5])]
                         st.table(f_top_5)
         else:
