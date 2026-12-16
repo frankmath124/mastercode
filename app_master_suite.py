@@ -1320,7 +1320,7 @@ else:
             stat_sensitivity = {"infantry": {}, "cavalry": {}, "archer": {}}
             test_bump = 40.0
             for r, t_name in enumerate(["infantry", "cavalry", "archer"]):
-                for col_idx, s_label in [(2, "Lethality"), (3, "Health")]:
+                for col_idx, s_label in [(0, "Attack"), (1, "Defense"), (2, "Lethality"), (3, "Health")]:
                     bumped_stats = np.copy(base_my_stats)
                     bumped_stats[r, col_idx] += test_bump
                     b_score, _, _, _ = evaluate_upgrade_matchup(bumped_stats, mc_precision)
