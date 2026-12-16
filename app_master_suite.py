@@ -873,7 +873,8 @@ else:
                         def eval_pair(w_set, g_set, runs_override=None):
                             n_runs = int(runs_override) if runs_override is not None else mc_n
                             gs, ats, g_wins = 0.0, 0.0, 0
-                            for _ in range(n_runs):
+                            for run_idx in range(n_runs):
+                                np.random.seed(42 + run_idx)  # Locks RNG per battle so every combo faces identical procs
                                 fg, lgs = kingshot_multirally_sim2([w.clone() for w in w_set], g_set.clone())
                                 g_rem = float(np.sum(fg.troops))
                                 gs += g_rem
@@ -881,6 +882,7 @@ else:
                                 if g_rem > 0:
                                     g_wins += 1
                             return gs / n_runs, ats / n_runs, (g_wins / float(n_runs)) * 100.0
+
 
 
                         if sim_opt_target == "Garrison: Troop Ratios":
@@ -1236,8 +1238,10 @@ else:
             my_surv_total = 0.0
             opp_surv_total = 0.0
 
-            for _ in range(runs):
+            for run_idx in range(runs):
+                np.random.seed(42 + run_idx)  # Locks RNG per battle so Before/After face identical procs
                 final_g, logs = kingshot_multirally_sim2([attacker_side.clone()], defender_side.clone())
+
                 att_rem = float(np.sum(logs[0]['attacker_surviving']))
                 def_rem = float(np.sum(final_g.troops))
 
