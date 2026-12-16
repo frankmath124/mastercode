@@ -1275,6 +1275,22 @@ else:
 
             def get_piece_effective_stat(tier, lvl, mastery):
                 return (get_hero_gear_stat(tier, lvl) * 100.0) * (1.0 + (mastery * 0.10))
+            
+            def get_imbuement_exp_bonuses(tier, lvl, slot):
+                """Returns (atk_bonus, def_bonus) for Expedition marches from Red Imbuement milestones."""
+                if tier != "Red":
+                    return 0.0, 0.0
+                atk_b, def_b = 0.0, 0.0
+                if slot in ["Helm", "Chest"]:
+                    if lvl >= 120: atk_b += 20.0
+                    if lvl >= 160: def_b += 30.0
+                    if lvl >= 200: atk_b += 50.0
+                else:  # Gloves, Boots
+                    if lvl >= 120: def_b += 20.0
+                    if lvl >= 160: atk_b += 30.0
+                    if lvl >= 200: def_b += 50.0
+                return atk_b, def_b
+
 
             def build_modified_my_stats(profile_state):
                 my_stats_matrix = np.array([[my_ia, my_id, my_il, my_ih], [my_ca, my_cd, my_cl, my_ch], [my_aa, my_ad, my_al, my_ah]], dtype=float)
@@ -1286,7 +1302,15 @@ else:
                     curr_hp = get_piece_effective_stat(**current_profile[troop]["Gloves"]) + get_piece_effective_stat(**current_profile[troop]["Chest"])
                     test_hp = get_piece_effective_stat(**profile_state[troop]["Gloves"]) + get_piece_effective_stat(**profile_state[troop]["Chest"])
                     my_stats_matrix[r, 3] += (test_hp - curr_hp)
+
+                    # Apply Red Imbuement Expedition Attack (col 0) and Defense (col 1)
+                    for slot in ["Helm", "Gloves", "Chest", "Boots"]:
+                        c_atk, c_def = get_imbuement_exp_bonuses(current_profile[troop][slot]["tier"], current_profile[troop][slot]["lvl"], slot)
+                        t_atk, t_def = get_imbuement_exp_bonuses(profile_state[troop][slot]["tier"], profile_state[troop][slot]["lvl"], slot)
+                        my_stats_matrix[r, 0] += (t_atk - c_atk)
+                        my_stats_matrix[r, 1] += (t_def - c_def)
                 return my_stats_matrix
+
 
             status_text.markdown("**📊 Evaluating Baseline Matchup (Before Upgrades)...**")
             base_my_stats = build_modified_my_stats(current_profile)
@@ -1349,13 +1373,24 @@ else:
                                 req_mastery, req_mithril, req_mythic_pieces = ascension_table[current_lvl]
                                 if current_mastery >= req_mastery and loop_wallet["Mithril"] >= req_mithril and loop_wallet["Mythic Piece"] >= req_mythic_pieces:
                                     next_tier = "Red" if (current_lvl == 100 and current_tier == "Mythic") else current_tier
-                                    stat_delta = max(0.01, get_piece_effective_stat(next_tier, current_lvl + 1, current_mastery) - curr_stat_val)
+                                    base_delta = max(0.01, get_piece_effective_stat(next_tier, current_lvl + 1, current_mastery) - curr_stat_val)
+                                    c_atk, c_def = get_imbuement_exp_bonuses(current_tier, current_lvl, slot)
+                                    n_atk, n_def = get_imbuement_exp_bonuses(next_tier, current_lvl + 1, slot)
+                                    atk_delta, def_delta = (n_atk - c_atk), (n_def - c_def)
+
+                                    combat_gain = (
+                                        (base_delta * stat_sensitivity[troop][s_type])
+                                        + (atk_delta * stat_sensitivity[troop]["Attack"])
+                                        + (def_delta * stat_sensitivity[troop]["Defense"])
+                                    )
                                     costs = {"Mithril": req_mithril, "Mythic Piece": req_mythic_pieces}
                                     candidates.append({
                                         "type": "hero_ascend", "troop": troop, "slot": slot, "next_tier": next_tier,
                                         "label": f"🔺 Ascend {troop.capitalize()} {slot} past Lvl {current_lvl} gate ({next_tier})",
-                                        "cost": costs, "efficiency": calculate_normalized_efficiency(stat_delta * stat_sensitivity[troop][s_type], costs, True), "stat_delta": stat_delta
+                                        "cost": costs, "efficiency": calculate_normalized_efficiency(combat_gain, costs, True),
+                                        "stat_delta": base_delta + atk_delta + def_delta
                                     })
+
                             else:
                                 req_xp = calculate_hero_gear_xp_cost(current_lvl)
                                 if req_xp > 0 and loop_wallet["XP"] >= req_xp and current_lvl < 200:
