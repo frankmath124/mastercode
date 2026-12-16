@@ -118,11 +118,36 @@ def load_governor_gear_atlas():
     }
 
 def load_charm_cost_atlas():
-    """Returns lists mapped to Charm target levels 1 through 22."""
-    charm_guides  = [0, 5, 40, 60, 80, 100, 120, 140, 200, 300, 420, 560, 580, 610, 645, 685, 730, 780, 835, 895, 960, 1030, 1105]
-    charm_designs = [0, 5, 15, 40, 100, 200, 300, 400, 400, 400, 420, 420, 600, 780, 960, 1140, 1320, 1500, 1680, 1860, 2040, 2220, 2400]
-    stat_deltas   = [0.0, 9.0, 3.0, 4.0, 3.0, 6.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0]
-    return {"guides": charm_guides, "designs": charm_designs, "deltas": stat_deltas}
+    """
+    Expands Charms into exact clickable steps:
+    - Levels 0..5 are whole levels (indices 0..5).
+    - Above Level 5, each level up to 22 is split into 5 sub-steps (5.1, 5.2, 5.3, 5.4, 6, ...).
+    """
+    base_guides  = [0, 5, 40, 60, 80, 100, 120, 140, 200, 300, 420, 560, 580, 610, 645, 685, 730, 780, 835, 895, 960, 1030, 1105]
+    base_designs = [0, 5, 15, 40, 100, 200, 300, 400, 400, 400, 420, 420, 600, 780, 960, 1140, 1320, 1500, 1680, 1860, 2040, 2220, 2400]
+    base_deltas  = [0.0, 9.0, 3.0, 4.0, 3.0, 6.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0]
+
+    names, guides, designs, deltas = [], [], [], []
+
+    for lvl in range(6):  # Levels 0 through 5 (whole steps)
+        names.append(f"Lv {lvl}")
+        guides.append(base_guides[lvl])
+        designs.append(base_designs[lvl])
+        deltas.append(base_deltas[lvl])
+
+    for target_lvl in range(6, 23):  # Levels 6 through 22 (split into 5ths)
+        g_step = base_guides[target_lvl] / 5.0
+        d_step = base_designs[target_lvl] / 5.0
+        s_step = base_deltas[target_lvl] / 5.0
+        for sub in range(1, 6):
+            label = f"Lv {target_lvl}" if sub == 5 else f"Lv {target_lvl - 1}.{sub}"
+            names.append(label)
+            guides.append(int(round(g_step)))
+            designs.append(int(round(d_step)))
+            deltas.append(s_step)
+
+    return {"names": names, "guides": guides, "designs": designs, "deltas": deltas}
+
 
 def get_hero_gear_stat(tier, level):
     """Calculates Hero Gear stat percentage by tier and enhance level."""
@@ -938,13 +963,17 @@ else:
         st.header("🎯 Surgical Hero Gear Optimizer")
         st.caption("Calculates exact combat ROI for Helm, Glove, Chest, and Boot upgrades until materials are exhausted. Battle context here is shared with Charms & Governor Gear.")
 
+                # Key = current level sitting right before the promotion gate
+        # Value = [Required Mastery, Required Mithril, Required Mythic Pieces]
         ascension_table = {
-            100: [10, 0, 2],
-            120: [11, 10, 3],
-            140: [12, 20, 5],
-            160: [13, 30, 5],
-            180: [14, 40, 10]
+            100: [10,  0,  2],  # 100 -> 101 (Mythic -> Red Imbuement)
+            119: [11, 10,  3],  # 119 -> 120
+            139: [12, 20,  5],  # 139 -> 140
+            159: [13, 30,  5],  # 159 -> 160
+            179: [14, 40, 10],  # 179 -> 180
+            199: [15, 50, 10],  # 199 -> 200
         }
+
 
         st.markdown("### ⚔️ Battle Context & Deployment Settings")
         role_col, prec_col = st.columns(2)
@@ -1257,7 +1286,8 @@ else:
                                         "cost": costs, "efficiency": calculate_normalized_efficiency(stat_delta * stat_sensitivity[troop][s_type], costs, current_lvl >= 100), "stat_delta": stat_delta
                                     })
 
-                            if current_mastery < 20:
+                          # Mastery Forging only applies to Mythic/Red gear at Enhancement >= 20
+                            if current_tier != "Epic" and current_lvl >= 20 and current_mastery < 20:
                                 req_hammers = (current_mastery + 1) * 10
                                 req_pieces = max(0, current_mastery - 9)
                                 if loop_wallet["Forgehammer"] >= req_hammers and loop_wallet["Mythic Piece"] >= req_pieces:
@@ -1268,6 +1298,7 @@ else:
                                         "label": f"⭐ Mastery Forge {troop.capitalize()} {slot} to Star Lvl {current_mastery + 1}",
                                         "cost": costs, "efficiency": calculate_normalized_efficiency(stat_delta * stat_sensitivity[troop][s_type], costs), "stat_delta": stat_delta
                                     })
+
 
                     if not candidates:
                         break
@@ -1367,18 +1398,29 @@ else:
             ch_col1, ch_col2, ch_col3 = st.columns(3)
             current_charms = {"infantry": [], "cavalry": [], "archer": []}
 
+                        
+            charm_names = charm_atlas["names"]
+            max_charm_idx = len(charm_names) - 1
+
             with ch_col1:
                 st.markdown("#### 🛡️ Infantry Charms")
                 for i in range(6):
-                    current_charms["infantry"].append(st.number_input(f"Infantry Slot #{i+1}", 0, 22, 5, 1, key=f"ch_inf_{i}"))
+                    current_charms["infantry"].append(
+                        st.selectbox(f"Infantry Slot #{i+1}", range(len(charm_names)), index=5, format_func=lambda x: charm_names[x], key=f"ch_inf_{i}")
+                    )
             with ch_col2:
                 st.markdown("#### 🏇 Cavalry Charms")
                 for i in range(6):
-                    current_charms["cavalry"].append(st.number_input(f"Cavalry Slot #{i+1}", 0, 22, 4, 1, key=f"ch_cav_{i}"))
+                    current_charms["cavalry"].append(
+                        st.selectbox(f"Cavalry Slot #{i+1}", range(len(charm_names)), index=4, format_func=lambda x: charm_names[x], key=f"ch_cav_{i}")
+                    )
             with ch_col3:
                 st.markdown("#### 🏹 Archer Charms")
                 for i in range(6):
-                    current_charms["archer"].append(st.number_input(f"Archer Slot #{i+1}", 0, 22, 4, 1, key=f"ch_arc_{i}"))
+                    current_charms["archer"].append(
+                        st.selectbox(f"Archer Slot #{i+1}", range(len(charm_names)), index=4, format_func=lambda x: charm_names[x], key=f"ch_arc_{i}")
+                    )
+
 
             st.markdown("---")
             if st.button("🚀 Execute Exhaustive Charms Optimization", type="primary", use_container_width=True, key="ch_run_btn"):
@@ -1427,8 +1469,9 @@ else:
 
                     for troop in ["infantry", "cavalry", "archer"]:
                         for slot_idx, current_lvl in enumerate(running_charms[troop]):
-                            if current_lvl >= 22:
+                            if current_lvl >= max_charm_idx:
                                 continue
+
                             target_lvl = current_lvl + 1
                             req_g = charm_atlas["guides"][target_lvl]
                             req_d = charm_atlas["designs"][target_lvl]
@@ -1473,7 +1516,7 @@ else:
                                 costs = accumulated_costs[troop][slot_idx]
                                 consolidated_rows.append({
                                     "Charm Piece Target": f"{troop.capitalize()} Charm Slot #{slot_idx + 1}",
-                                    "Level Transition": f"Level {start_l} ➔ {end_l} (+{end_l - start_l})",
+                                    "Level Transition": f"{charm_names[start_l]} ➔ {charm_names[end_l]} (+{end_l - start_l} steps)",
                                     "Total Resource Allocation": f"{costs['Guides']:,} Guides, {costs['Designs']:,} Designs",
                                     "Stat Gain Yield": f"+{accumulated_gains[troop][slot_idx]:.2f}% Leth & HP"
                                 })
@@ -1814,8 +1857,8 @@ else:
                         p = hg_state[troop][slot]
                         cur_stat = (get_hero_gear_stat(p["tier"], p["lvl"]) * 100.0) * (1.0 + p["mastery"] * 0.10)
 
-                        # Next Mastery Step
-                        if p["mastery"] < 20:
+                     # Next Mastery Step (Mythic/Red gear at Enhancement >= 20 only)
+                        if p["tier"] != "Epic" and p["lvl"] >= 20 and p["mastery"] < 20:
                             nxt_stat = (get_hero_gear_stat(p["tier"], p["lvl"]) * 100.0) * (1.0 + (p["mastery"] + 1) * 0.10)
                             req_h = (p["mastery"] + 1) * 10
                             req_p = max(0, p["mastery"] - 9)
@@ -1829,6 +1872,7 @@ else:
                                 "Buy in Stores": buy_str,
                                 "Raw ROI": gain / max(1.0, cost)
                             })
+
 
                         # Next Ascension Gate (if sitting at a gate level)
                         if p["lvl"] in ascension_table:
