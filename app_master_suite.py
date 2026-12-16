@@ -645,8 +645,14 @@ else:
                 s_g_sup3 = st.selectbox("Supporter 3", hero_list, index=0, key="s_gs3")
                 s_g_sup4 = st.selectbox("Supporter 4", hero_list, index=0, key="s_gs4")
 
+                # In sim_side (Garrison):
                 if sim_opt_target == "Garrison: Supporter Heroes":
-                    s_g_opt_pool = st.multiselect("Garrison Joiner Search Pool", hero_list, default=joiner_pool_defaults, key="s_g_opt_pool")
+                    pool_choices = [h for h in hero_list if h != "None"]
+                    s_g_opt_pool = st.multiselect("Garrison Joiner Search Pool", pool_choices, default=joiner_pool_defaults, key="s_g_opt_pool")
+                    n_p = len(s_g_opt_pool)
+                    n_combos = math.comb(n_p + 3, 4) if n_p > 0 else 0
+                    st.caption(f"Search space: **{n_combos:,} combinations** (auto 2-stage fast search if >150).")
+
 
             with st.expander("Garrison Combat Stats Baseline"):
                 s_gia = st.number_input("Inf Atk %", value=850.0, key="s_gia")
@@ -722,8 +728,14 @@ else:
                         sa_s3 = sc1.selectbox("Supporter 3", hero_list, index=0, key=f"s_ws3_{i}")
                         sa_s4 = sc2.selectbox("Supporter 4", hero_list, index=0, key=f"s_ws4_{i}")
 
+                        # In sim_main (Wave 1, i == 0):
                         if sim_opt_target == "Wave 1: Supporter Heroes" and i == 0:
-                            s_w1_opt_pool = st.multiselect("Wave 1 Joiner Search Pool", hero_list, default=joiner_pool_defaults, key="s_w1_opt_pool")
+                            pool_choices = [h for h in hero_list if h != "None"]
+                            s_w1_opt_pool = st.multiselect("Wave 1 Joiner Search Pool", pool_choices, default=joiner_pool_defaults, key="s_w1_opt_pool")
+                            n_p = len(s_w1_opt_pool)
+                            n_combos = math.comb(n_p + 3, 4) if n_p > 0 else 0
+                            st.caption(f"Search space: **{n_combos:,} combinations** (auto 2-stage fast search if >150).")
+
 
                     with st.expander(f"Wave {i+1} Core Combat Stats Override"):
                         ssc1, ssc2, ssc3 = st.columns(3)
@@ -858,16 +870,18 @@ else:
                         ratio_grid = [(i / 10.0, j / 10.0, (10 - i - j) / 10.0) for i in range(11) for j in range(11 - i)]
                         mc_n = int(s_opt_mc)
 
-                        def eval_pair(w_set, g_set):
+                        def eval_pair(w_set, g_set, runs_override=None):
+                            n_runs = int(runs_override) if runs_override is not None else mc_n
                             gs, ats, g_wins = 0.0, 0.0, 0
-                            for _ in range(mc_n):
+                            for _ in range(n_runs):
                                 fg, lgs = kingshot_multirally_sim2([w.clone() for w in w_set], g_set.clone())
                                 g_rem = float(np.sum(fg.troops))
                                 gs += g_rem
                                 ats += sum(float(np.sum(l['attacker_surviving'])) for l in lgs)
                                 if g_rem > 0:
                                     g_wins += 1
-                            return gs / mc_n, ats / mc_n, (g_wins / float(mc_n)) * 100.0
+                            return gs / n_runs, ats / n_runs, (g_wins / float(n_runs)) * 100.0
+
 
                         if sim_opt_target == "Garrison: Troop Ratios":
                             w_set = build_waves()
@@ -882,16 +896,48 @@ else:
                                 })
 
                         elif sim_opt_target == "Garrison: Supporter Heroes":
-                            pool = st.session_state.get("s_g_opt_pool", joiner_pool_defaults) or ["None"]
+                            pool = [h for h in st.session_state.get("s_g_opt_pool", joiner_pool_defaults) if h != "None"] or ["None"]
+                            combos = list(itertools.combinations_with_replacement(pool, 4))
                             w_set = build_waves()
-                            for combo in itertools.combinations_with_replacement(pool, 4):
+                            prog = st.progress(0)
+                            stat_msg = st.empty()
+
+                            use_two_stage = len(combos) > 150
+                            screen_runs = 8 if use_two_stage else mc_n
+                            stage1 = []
+
+                            for c_idx, combo in enumerate(combos):
                                 g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], list(combo), s_g_tier, s_g_tg, s_g_widgets)
-                                ag, aa, gw = eval_pair(w_set, g_set)
-                                results_grid.append({
-                                    "Configuration": ", ".join(combo),
-                                    "Avg Survivors": ag, "Attacker Retained": aa, "Win Rate": gw,
-                                    "Rate": (ag / max(1, s_g_total_troops)) * 100.0
-                                })
+                                ag, aa, gw = eval_pair(w_set, g_set, screen_runs)
+                                stage1.append((combo, ag, aa, gw))
+                                if c_idx % 10 == 0 or c_idx == len(combos) - 1:
+                                    prog.progress((c_idx + 1) / float(len(combos)) * (0.75 if use_two_stage else 1.0))
+                                    stat_msg.caption(f"Screening {c_idx + 1:,} / {len(combos):,} joiner combos...")
+
+                            if use_two_stage:
+                                stage1.sort(key=lambda x: (x[1], -x[2]), reverse=True)
+                                finalists = [x[0] for x in stage1[:15]]
+                                stat_msg.caption(f"Verifying Top {len(finalists)} finalists at {mc_n} MC runs...")
+                                for f_idx, combo in enumerate(finalists):
+                                    g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], list(combo), s_g_tier, s_g_tg, s_g_widgets)
+                                    ag, aa, gw = eval_pair(w_set, g_set, mc_n)
+                                    results_grid.append({
+                                        "Configuration": ", ".join(combo),
+                                        "Avg Survivors": ag, "Attacker Retained": aa, "Win Rate": gw,
+                                        "Rate": (ag / max(1, s_g_total_troops)) * 100.0
+                                    })
+                                    prog.progress(0.75 + 0.25 * ((f_idx + 1) / float(len(finalists))))
+                            else:
+                                for combo, ag, aa, gw in stage1:
+                                    results_grid.append({
+                                        "Configuration": ", ".join(combo),
+                                        "Avg Survivors": ag, "Attacker Retained": aa, "Win Rate": gw,
+                                        "Rate": (ag / max(1, s_g_total_troops)) * 100.0
+                                    })
+                            prog.empty()
+                            stat_msg.empty()
+
+
 
                         elif sim_opt_target == "Wave 1: Troop Ratios":
                             w1_cap = max(1, s_wave_configs[0]["capacity"])
@@ -907,16 +953,47 @@ else:
                                 })
 
                         elif sim_opt_target == "Wave 1: Supporter Heroes":
-                            pool = st.session_state.get("s_w1_opt_pool", joiner_pool_defaults) or ["None"]
+                            pool = [h for h in st.session_state.get("s_w1_opt_pool", joiner_pool_defaults) if h != "None"] or ["None"]
+                            combos = list(itertools.combinations_with_replacement(pool, 4))
                             g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets)
-                            for combo in itertools.combinations_with_replacement(pool, 4):
+                            prog = st.progress(0)
+                            stat_msg = st.empty()
+
+                            use_two_stage = len(combos) > 150
+                            screen_runs = 8 if use_two_stage else mc_n
+                            stage1 = []
+
+                            for c_idx, combo in enumerate(combos):
                                 w_set = build_waves(w1_sups_ov=list(combo))
-                                ag, aa, gw = eval_pair(w_set, g_set)
-                                results_grid.append({
-                                    "Configuration": f"Wave 1 ➔ {', '.join(combo)}",
-                                    "Avg Survivors": ag, "Attacker Retained": aa, "Win Rate": gw,
-                                    "Rate": (ag / max(1, s_g_total_troops)) * 100.0
-                                })
+                                ag, aa, gw = eval_pair(w_set, g_set, screen_runs)
+                                stage1.append((combo, ag, aa, gw))
+                                if c_idx % 10 == 0 or c_idx == len(combos) - 1:
+                                    prog.progress((c_idx + 1) / float(len(combos)) * (0.75 if use_two_stage else 1.0))
+                                    stat_msg.caption(f"Screening {c_idx + 1:,} / {len(combos):,} joiner combos...")
+
+                            if use_two_stage:
+                                stage1.sort(key=lambda x: (x[1], -x[2]), reverse=False)
+                                finalists = [x[0] for x in stage1[:15]]
+                                stat_msg.caption(f"Verifying Top {len(finalists)} finalists at {mc_n} MC runs...")
+                                for f_idx, combo in enumerate(finalists):
+                                    w_set = build_waves(w1_sups_ov=list(combo))
+                                    ag, aa, gw = eval_pair(w_set, g_set, mc_n)
+                                    results_grid.append({
+                                        "Configuration": f"Wave 1 ➔ {', '.join(combo)}",
+                                        "Avg Survivors": ag, "Attacker Retained": aa, "Win Rate": gw,
+                                        "Rate": (ag / max(1, s_g_total_troops)) * 100.0
+                                    })
+                                    prog.progress(0.75 + 0.25 * ((f_idx + 1) / float(len(finalists))))
+                            else:
+                                for combo, ag, aa, gw in stage1:
+                                    results_grid.append({
+                                        "Configuration": f"Wave 1 ➔ {', '.join(combo)}",
+                                        "Avg Survivors": ag, "Attacker Retained": aa, "Win Rate": gw,
+                                        "Rate": (ag / max(1, s_g_total_troops)) * 100.0
+                                    })
+                            prog.empty()
+                            stat_msg.empty()
+
 
                         is_garrison_opt = sim_opt_target.startswith("Garrison")
                         sorted_results = sorted(
@@ -1896,8 +1973,9 @@ else:
                 for r_i, troop in enumerate(troop_list):
                     best_ch = None
                     for s_idx, lvl in enumerate(current_charms[troop]):
-                        if lvl >= 22:
+                        if lvl >= max_charm_idx:
                             continue
+
                         nxt = lvl + 1
                         req_g = charm_atlas["guides"][nxt]
                         req_d = charm_atlas["designs"][nxt]
@@ -1908,7 +1986,7 @@ else:
                             best_ch = {
                                 "Category": "⚡ Charms",
                                 "Target": f"{troop.capitalize()} Charms (Slot #{s_idx + 1})",
-                                "Next Step": f"Lv {lvl} ➔ {nxt}",
+                                "Next Step": f"{charm_names[lvl]} ➔ {charm_names[nxt]}",
                                 "Buy in Stores": "Charm Guides & Designs",
                                 "Raw ROI": roi
                             }
