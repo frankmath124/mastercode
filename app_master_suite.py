@@ -1798,8 +1798,9 @@ else:
                     base_totals, _, _, _ = get_gov_stat_breakdown(starting_gov)
                     new_totals, _, _, _ = get_gov_stat_breakdown(gov_state)
                     for r, troop in enumerate(["infantry", "cavalry", "archer"]):
-                        my_stats_matrix[r, :] += (new_totals[troop] - base_totals[troop])
+                        my_stats_matrix[r, 0:2] += (new_totals[troop] - base_totals[troop])  # <-- Changed : to 0:2 (Atk & Def only)
                     return my_stats_matrix
+
 
                 gv_status.markdown("**📊 Evaluating Baseline Matchup...**")
                 base_my_stats = build_gov_modified_my_stats(starting_gov)
@@ -1810,10 +1811,11 @@ else:
                 test_bump = 30.0
                 for r, t_name in enumerate(["infantry", "cavalry", "archer"]):
                     bumped = np.copy(base_my_stats)
-                    bumped[r, :] += test_bump
+                    bumped[r, 0:2] += test_bump  # <-- Changed : to 0:2 (Atk & Def only)
                     b_score, _, _, _ = evaluate_upgrade_matchup(bumped, gv_precision)
                     gov_class_sensitivity[t_name] = max(1.0, (b_score - base_score) / test_bump)
                     gv_progress.progress(0.20 + (0.15 * (r + 1)))
+
 
                 total_army_sensitivity = sum(gov_class_sensitivity.values())
                 max_tier_idx = len(gov_names) - 1
@@ -2036,7 +2038,9 @@ else:
                 all_6_gv = list(current_gov["infantry"]) + list(current_gov["cavalry"]) + list(current_gov["archer"])
                 s_desc = sorted(all_6_gv, reverse=True)
                 c3, c6 = s_desc[2], s_desc[5]
-                total_army_grad = float(np.sum(grads))
+                total_army_def_grad = float(np.sum(grads[:, 1]))  # 3pc Set Bonus = Defense
+                total_army_atk_grad = float(np.sum(grads[:, 0]))  # 6pc Set Bonus = Attack
+
 
                 for r_i, troop in enumerate(troop_list):
                     best_gv = None
@@ -2047,15 +2051,16 @@ else:
                         req_s, req_t, req_v = gov_atlas["satin"][nxt], gov_atlas["threads"][nxt], gov_atlas["vision"][nxt]
                         cost = (req_s * COST_WEIGHT["satin"]) + (req_t * COST_WEIGHT["thread"]) + (req_v * COST_WEIGHT["vision"])
 
-                        set_credit = 0.0
+                        set_gain = 0.0
                         if lvl == c6:
                             jump = max(0.0, (gov_atlas["set_bonuses"][nxt] - gov_atlas["set_bonuses"][c6]) * 0.50)
-                            set_credit += jump / float(max(1, sum(1 for x in all_6_gv if x == c6)))
+                            set_gain += (jump / float(max(1, sum(1 for x in all_6_gv if x == c6)))) * total_army_atk_grad
                         if lvl == c3:
                             jump = max(0.0, (gov_atlas["set_bonuses"][nxt] - gov_atlas["set_bonuses"][c3]) * 0.50)
-                            set_credit += jump / float(max(1, 3 - sum(1 for x in all_6_gv if x >= nxt)))
+                            set_gain += (jump / float(max(1, 3 - sum(1 for x in all_6_gv if x >= nxt)))) * total_army_def_grad
 
-                        gain = (gov_atlas["deltas"][nxt] * float(np.sum(grads[r_i, :]))) + (set_credit * total_army_grad)
+                        gain = (gov_atlas["deltas"][nxt] * float(np.sum(grads[r_i, 0:2]))) + set_gain
+
                         roi = gain / max(1.0, cost)
 
                         buy_parts = ["Satin", "Gilded Threads"]
