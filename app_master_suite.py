@@ -2122,13 +2122,61 @@ else:
                     st.error("❌ Not enough Satin, Threads, or Vision to afford any single tier upgrade.")
 
                     # =========================================================================
-    # =========================================================================
-    # --- TAB 2: SIMPLE UPGRADE & PURCHASE PRIORITIZER ---
+       # =========================================================================
+    # --- TAB 2: MULTI-SCENARIO META GAUNTLET & PURCHASE PRIORITIZER ---
     # =========================================================================
     with tab_store:
         st.header("🎯 Upgrade & Purchase Prioritizer")
-        st.caption("Analyzes your active Battle Sim matchup and current gear levels to tell you exactly what to upgrade—and which materials to buy in shops.")
+        st.caption("Blends combat stat gradients across a 3-Scenario Meta Gauntlet (or your single Tab 1 matchup) to rank what to upgrade and buy in shops.")
 
+        # --- GAUNTLET MODE & WEIGHT CONTROLS ---
+        use_gauntlet = st.toggle(
+            "⚔️ Enable 3-Scenario Meta Gauntlet (Prevents Single-Matchup Overfitting)",
+            value=True,
+            key="prio_use_gauntlet",
+            help="Averages normalized 3x4 stat gradients across your Active Tab 1 Fight, a Role-Flipped Peer, and a Whale Stress Test."
+        )
+
+        if use_gauntlet:
+            wc1, wc2, wc3 = st.columns(3)
+            w_s1 = wc1.slider("1️⃣ Active Tab 1 Matchup Weight", 0, 100, 40, step=5, key="prio_w_s1")
+            w_s2 = wc2.slider("2️⃣ Role-Flipped Peer Weight", 0, 100, 40, step=5, key="prio_w_s2")
+            w_s3 = wc3.slider("3️⃣ Whale Stress Test Weight", 0, 100, 20, step=5, key="prio_w_s3")
+
+            w_sum = w_s1 + w_s2 + w_s3
+            if w_sum == 0:
+                eff_w = [1.0, 0.0, 0.0]
+                st.warning("All weights are 0 — defaulting to 100% Active Tab 1 Matchup.")
+            else:
+                eff_w = [w_s1 / float(w_sum), w_s2 / float(w_sum), w_s3 / float(w_sum)]
+                st.caption(
+                    f"Effective Blend: **{eff_w[0]*100:.0f}%** Active Tab 1 | "
+                    f"**{eff_w[1]*100:.0f}%** Role-Flipped Peer | "
+                    f"**{eff_w[2]*100:.0f}%** Whale Stress Test"
+                )
+
+            with st.expander("⚙️ Gauntlet Preset Tuning (Whale Multiplier & Meta Ratios)", expanded=False):
+                gt1, gt2, gt3 = st.columns(3)
+                whale_mult = gt1.slider("Whale Opponent Stat Multiplier", 1.05, 1.50, 1.20, step=0.05, key="prio_whale_mult")
+                whale_role_choice = gt2.selectbox(
+                    "Whale Scenario Role",
+                    ["Same as Active Tab 1", "Garrison Defender", "Rally Attacker"],
+                    index=0,
+                    key="prio_whale_role"
+                )
+                ratio_preset = gt3.selectbox(
+                    "Peer / Whale Meta Ratios (Atk / Def)",
+                    ["50/10/40 Atk · 60/20/20 Def", "50/20/30 Atk · 50/20/30 Def", "48/4/48 Atk · 60/20/20 Def"],
+                    index=0,
+                    key="prio_ratio_preset"
+                )
+        else:
+            eff_w = [1.0, 0.0, 0.0]
+            whale_mult = 1.20
+            whale_role_choice = "Same as Active Tab 1"
+            ratio_preset = "50/10/40 Atk · 60/20/20 Def"
+
+        st.markdown("---")
         opt_c1, opt_c2 = st.columns([1.4, 1])
         with opt_c1:
             sim_bag_dump = st.checkbox(
@@ -2144,7 +2192,8 @@ else:
                 key="prio_skip_conq"
             )
         with opt_c2:
-            prio_mc_runs = st.slider("Simulation Precision (MC Runs)", 20, 200, 60, step=20, key="prio_mc_runs")
+            default_mc = 40 if use_gauntlet else 60
+            prio_mc_runs = st.slider("Simulation Precision (MC Runs / Scenario)", 10, 200, default_mc, step=10, key="prio_mc_runs")
 
         btn_label = "🚀 Simulate Bag Dump ➔ Find Post-Dump Priorities" if sim_bag_dump else "🚀 Find My Top Purchase Priorities"
         run_prio = st.button(btn_label, type="primary", use_container_width=True, key="run_prio_btn")
@@ -2167,17 +2216,19 @@ else:
                     if lvl >= 200: atk_b += 50.0
                 return atk_b, def_b
 
-            def _measure_grads(stats_mat, runs_n):
-                b_sc, b_win, b_my, b_opp = evaluate_upgrade_matchup(stats_mat, runs_n)
-                g_mat = np.zeros((3, 4), dtype=float)
-                bump = 30.0
-                for r_i in range(3):
-                    for c_i in range(4):
-                        test_m = np.copy(stats_mat)
-                        test_m[r_i, c_i] += bump
-                        sc, _, _, _ = evaluate_upgrade_matchup(test_m, runs_n)
-                        g_mat[r_i, c_i] = max(0.5, (sc - b_sc) / bump)
-                return g_mat, b_sc, b_win, b_my, b_opp
+            # Parse selected meta ratios for Scenarios 2 & 3
+            if ratio_preset.startswith("50/10/40"):
+                atk_rat, def_rat = (0.50, 0.10, 0.40), (0.60, 0.20, 0.20)
+            elif ratio_preset.startswith("48/4/48"):
+                atk_rat, def_rat = (0.48, 0.04, 0.48), (0.60, 0.20, 0.20)
+            else:
+                atk_rat, def_rat = (0.50, 0.20, 0.30), (0.50, 0.20, 0.30)
+
+            def _safe_joiners(preferred_list):
+                return [h if h in hero_db else "None" for h in preferred_list]
+
+            meta_atk_joiners = _safe_joiners(["Chenko", "Chenko", "Amane", "Amane"])
+            meta_def_joiners = _safe_joiners(["Howard", "Howard", "Gordon", "Gordon"])
 
             troop_list = ["infantry", "cavalry", "archer"]
             stat_type_map = {"Helm": "Lethality", "Gloves": "Health", "Chest": "Health", "Boots": "Lethality"}
@@ -2188,7 +2239,149 @@ else:
                 [my_ca, my_cd, my_cl, my_ch],
                 [my_aa, my_ad, my_al, my_ah]
             ], dtype=float)
+            opp_orig_mat = np.array([
+                [opp_ia, opp_id, opp_il, opp_ih],
+                [opp_ca, opp_cd, opp_cl, opp_ch],
+                [opp_aa, opp_ad, opp_al, opp_ah]
+            ], dtype=float)
             active_mat = np.copy(orig_mat)
+
+            my_total_tr = max(100000, int(my_inf + my_cav + my_arc))
+            opp_total_tr = max(100000, int(opp_inf + opp_cav + opp_arc))
+            flipped_role = "Garrison Defender" if opt_role == "Rally Attacker" else "Rally Attacker"
+            whale_role = opt_role if whale_role_choice == "Same as Active Tab 1" else whale_role_choice
+
+            def _split_troops(total_cnt, ratio_tup):
+                return [int(total_cnt * ratio_tup[0]), int(total_cnt * ratio_tup[1]), int(total_cnt * ratio_tup[2])]
+
+            # Build the 3 Gauntlet Scenario Definitions (anchored to orig_mat so benchmarks stay fixed during bag dump)
+            gauntlet_scenarios = [
+                {
+                    "name": f"1. Active Tab 1 ({opt_role})",
+                    "weight": eff_w[0],
+                    "role": opt_role,
+                    "my_troops": [my_inf, my_cav, my_arc],
+                    "my_joiners": [my_j1, my_j2, my_j3, my_j4],
+                    "opp_troops": [opp_inf, opp_cav, opp_arc],
+                    "opp_stats": opp_orig_mat,
+                    "opp_tier": opp_tier,
+                    "opp_tg": opp_tg,
+                    "opp_leads": [opp_h1, opp_h2, opp_h3],
+                    "opp_widgets": [opp_w1, opp_w2, opp_w3, 0, 0, 0, 0],
+                    "opp_joiners": [opp_j1, opp_j2, opp_j3, opp_j4],
+                },
+                {
+                    "name": f"2. Role-Flipped Peer ({flipped_role})",
+                    "weight": eff_w[1],
+                    "role": flipped_role,
+                    "my_troops": _split_troops(my_total_tr, def_rat if flipped_role == "Garrison Defender" else atk_rat),
+                    "my_joiners": meta_def_joiners if flipped_role == "Garrison Defender" else meta_atk_joiners,
+                    "opp_troops": _split_troops(my_total_tr, atk_rat if flipped_role == "Garrison Defender" else def_rat),
+                    "opp_stats": np.copy(orig_mat),
+                    "opp_tier": my_tier,
+                    "opp_tg": my_tg,
+                    "opp_leads": [my_h1, my_h2, my_h3],
+                    "opp_widgets": [my_w1, my_w2, my_w3, 0, 0, 0, 0],
+                    "opp_joiners": meta_atk_joiners if flipped_role == "Garrison Defender" else meta_def_joiners,
+                },
+                {
+                    "name": f"3. Whale Stress Test ({whale_mult:.2f}× · {whale_role})",
+                    "weight": eff_w[2],
+                    "role": whale_role,
+                    "my_troops": _split_troops(my_total_tr, def_rat if whale_role == "Garrison Defender" else atk_rat),
+                    "my_joiners": meta_def_joiners if whale_role == "Garrison Defender" else meta_atk_joiners,
+                    "opp_troops": _split_troops(max(my_total_tr, opp_total_tr), atk_rat if whale_role == "Garrison Defender" else def_rat),
+                    "opp_stats": orig_mat * float(whale_mult),
+                    "opp_tier": max(my_tier, opp_tier),
+                    "opp_tg": max(my_tg, opp_tg),
+                    "opp_leads": [opp_h1, opp_h2, opp_h3],
+                    "opp_widgets": [10, 10, 10, 0, 0, 0, 0],
+                    "opp_joiners": meta_atk_joiners if whale_role == "Garrison Defender" else meta_def_joiners,
+                },
+            ]
+
+            def _eval_scenario(sc_cfg, stats_mat, runs_n):
+                my_m = TroopSide(
+                    sc_cfg["my_troops"], stats_mat,
+                    [my_h1, my_h2, my_h3], sc_cfg["my_joiners"],
+                    my_tier, my_tg, [my_w1, my_w2, my_w3, 0, 0, 0, 0]
+                )
+                opp_m = TroopSide(
+                    sc_cfg["opp_troops"], sc_cfg["opp_stats"],
+                    sc_cfg["opp_leads"], sc_cfg["opp_joiners"],
+                    sc_cfg["opp_tier"], sc_cfg["opp_tg"], sc_cfg["opp_widgets"]
+                )
+                att_s = my_m if sc_cfg["role"] == "Rally Attacker" else opp_m
+                def_s = opp_m if sc_cfg["role"] == "Rally Attacker" else my_m
+
+                wins, my_surv_t, opp_surv_t = 0, 0.0, 0.0
+                for run_idx in range(runs_n):
+                    np.random.seed(42 + run_idx)
+                    fg, lgs = kingshot_multirally_sim2([att_s.clone()], def_s.clone())
+                    a_rem = float(np.sum(lgs[0]["attacker_surviving"]))
+                    d_rem = float(np.sum(fg.troops))
+                    if sc_cfg["role"] == "Rally Attacker":
+                        my_surv_t += a_rem
+                        opp_surv_t += d_rem
+                        if d_rem <= 0:
+                            wins += 1
+                    else:
+                        my_surv_t += d_rem
+                        opp_surv_t += a_rem
+                        if d_rem > 0:
+                            wins += 1
+
+                win_p = (wins / float(runs_n)) * 100.0
+                avg_my = my_surv_t / float(runs_n)
+                avg_opp = opp_surv_t / float(runs_n)
+                score = (win_p * 500.0) + avg_my - avg_opp
+                return score, win_p, avg_my, avg_opp
+
+            def _measure_gauntlet_grads(stats_mat, runs_n, prog_bar=None, prog_start=0.0, prog_span=1.0):
+                active_scs = [sc for sc in gauntlet_scenarios if sc["weight"] > 0.0]
+                blended_g = np.zeros((3, 4), dtype=float)
+                per_sc_metrics = []
+                per_sc_grads = {}
+                bump = 30.0
+                total_steps = max(1, len(active_scs) * 13)
+                step_done = 0
+
+                for sc in active_scs:
+                    b_sc, b_win, b_my, b_opp = _eval_scenario(sc, stats_mat, runs_n)
+                    step_done += 1
+                    if prog_bar is not None:
+                        prog_bar.progress(min(1.0, prog_start + prog_span * (step_done / float(total_steps))))
+
+                    raw_g = np.zeros((3, 4), dtype=float)
+                    for r_i in range(3):
+                        for c_i in range(4):
+                            test_m = np.copy(stats_mat)
+                            test_m[r_i, c_i] += bump
+                            sc_val, _, _, _ = _eval_scenario(sc, test_m, runs_n)
+                            raw_g[r_i, c_i] = max(0.5, (sc_val - b_sc) / bump)
+                            step_done += 1
+                            if prog_bar is not None:
+                                prog_bar.progress(min(1.0, prog_start + prog_span * (step_done / float(total_steps))))
+
+                    # Normalize each scenario's 3x4 matrix by its mean before blending (mean = 100.0)
+                    mean_g = max(1e-6, float(np.mean(raw_g)))
+                    norm_g = (raw_g / mean_g) * 100.0
+                    blended_g += sc["weight"] * norm_g
+
+                    per_sc_grads[sc["name"]] = norm_g
+                    per_sc_metrics.append({
+                        "Scenario": sc["name"],
+                        "Weight": f"{sc['weight']*100:.0f}%",
+                        "w": sc["weight"],
+                        "win": b_win,
+                        "my_surv": b_my,
+                        "opp_surv": b_opp,
+                    })
+
+                w_win = sum(m["w"] * m["win"] for m in per_sc_metrics)
+                w_my = sum(m["w"] * m["my_surv"] for m in per_sc_metrics)
+                w_opp = sum(m["w"] * m["opp_surv"] for m in per_sc_metrics)
+                return blended_g, w_win, w_my, w_opp, per_sc_metrics, per_sc_grads
 
             active_hg = copy.deepcopy({
                 "infantry": {"Helm": inf_helm, "Gloves": inf_gloves, "Chest": inf_chest, "Boots": inf_boots},
@@ -2199,395 +2392,416 @@ else:
             active_gov = copy.deepcopy(current_gov)
             dump_summary = None
 
-            with st.spinner("Running combat gradient sweep and upgrade projections..."):
-                grads, base_sc, before_win, before_my, before_opp = _measure_grads(active_mat, int(prio_mc_runs))
+            p_bar = st.progress(0)
+            p_msg = st.empty()
+            p_msg.markdown("**🧭 Sweeping combat stat gradients across active Gauntlet scenarios...**")
 
-                if sim_bag_dump:
-                    orig_hg = copy.deepcopy(active_hg)
-                    orig_charms = copy.deepcopy(active_charms)
-                    orig_gov = copy.deepcopy(active_gov)
+            grads, before_win, before_my, before_opp, before_sc_list, per_sc_grads = _measure_gauntlet_grads(
+                active_mat, int(prio_mc_runs), p_bar, 0.0, 0.45 if sim_bag_dump else 0.95
+            )
 
-                    # ---------------------------------------------------------
-                    # 1. SIMULATE HERO GEAR BAG DUMP (IN MEMORY)
-                    # ---------------------------------------------------------
-                    hg_wallet = {
-                        "XP": int(calculated_xp_pool),
-                        "Forgehammer": int(inv_hammers),
-                        "Mithril": int(inv_mithril),
-                        "Mythic Piece": int(inv_mythic_pieces)
-                    }
-                    max_hg_budget = {k: max(1, v) for k, v in hg_wallet.items()}
+            if sim_bag_dump:
+                p_msg.markdown("**🎒 Simulating Tabs 3–5 Bag Dump in memory...**")
+                orig_hg = copy.deepcopy(active_hg)
+                orig_charms = copy.deepcopy(active_charms)
+                orig_gov = copy.deepcopy(active_gov)
 
-                    def _hg_eff(gain_val, cost_d, is_red=False):
-                        used_pct = 0.0
-                        for item_k, amt in cost_d.items():
-                            if amt <= 0:
+                # ---------------------------------------------------------
+                # 1. SIMULATE HERO GEAR BAG DUMP (IN MEMORY)
+                # ---------------------------------------------------------
+                hg_wallet = {
+                    "XP": int(calculated_xp_pool),
+                    "Forgehammer": int(inv_hammers),
+                    "Mithril": int(inv_mithril),
+                    "Mythic Piece": int(inv_mythic_pieces)
+                }
+                max_hg_budget = {k: max(1, v) for k, v in hg_wallet.items()}
+
+                def _hg_eff(gain_val, cost_d, is_red=False):
+                    used_pct = 0.0
+                    for item_k, amt in cost_d.items():
+                        if amt <= 0:
+                            continue
+                        pct = amt / max_hg_budget[item_k]
+                        if item_k in ["Forgehammer", "Mithril", "Mythic Piece"] or (item_k == "XP" and is_red):
+                            pct *= 10.0
+                        used_pct += pct
+                    return gain_val / max(0.0001, used_pct * 100.0)
+
+                for _ in range(3000):
+                    cands = []
+                    for r_i, troop in enumerate(troop_list):
+                        for slot in ["Helm", "Gloves", "Chest", "Boots"]:
+                            cur_p = active_hg[troop][slot]
+                            c_lvl, c_tier, c_mast = cur_p["lvl"], cur_p["tier"], cur_p["mastery"]
+                            s_col = 2 if slot in ["Helm", "Boots"] else 3
+                            cur_val = _piece_eff_stat(c_tier, c_lvl, c_mast)
+
+                            if c_lvl in ascension_table:
+                                if not (skip_conquest_gates and c_lvl in (139, 179)):
+                                    req_m, req_mith, req_p = ascension_table[c_lvl]
+                                    if c_mast >= req_m and hg_wallet["Mithril"] >= req_mith and hg_wallet["Mythic Piece"] >= req_p:
+                                        nxt_t = "Red" if (c_lvl == 100 and c_tier == "Mythic") else c_tier
+                                        b_delta = max(0.01, _piece_eff_stat(nxt_t, c_lvl + 1, c_mast) - cur_val)
+                                        ca, cd = _imbuement_exp_bonuses(c_tier, c_lvl, slot)
+                                        na, nd = _imbuement_exp_bonuses(nxt_t, c_lvl + 1, slot)
+                                        c_gain = (b_delta * grads[r_i, s_col]) + ((na - ca) * grads[r_i, 0]) + ((nd - cd) * grads[r_i, 1])
+                                        costs = {"Mithril": req_mith, "Mythic Piece": req_p}
+                                        cands.append({"type": "asc", "troop": troop, "slot": slot, "nxt_t": nxt_t, "cost": costs, "eff": _hg_eff(c_gain, costs, True)})
+                            else:
+                                req_xp = calculate_hero_gear_xp_cost(c_lvl)
+                                if req_xp > 0 and hg_wallet["XP"] >= req_xp and c_lvl < 200:
+                                    s_delta = max(0.001, _piece_eff_stat(c_tier, c_lvl + 1, c_mast) - cur_val)
+                                    costs = {"XP": req_xp}
+                                    cands.append({"type": "lvl", "troop": troop, "slot": slot, "nxt_t": c_tier, "cost": costs, "eff": _hg_eff(s_delta * grads[r_i, s_col], costs, c_lvl >= 100)})
+
+                            if c_tier != "Epic" and c_lvl >= 20 and c_mast < 20:
+                                req_h = (c_mast + 1) * 10
+                                req_p = max(0, c_mast - 9)
+                                if hg_wallet["Forgehammer"] >= req_h and hg_wallet["Mythic Piece"] >= req_p:
+                                    s_delta = max(0.01, _piece_eff_stat(c_tier, c_lvl, c_mast + 1) - cur_val)
+                                    costs = {"Forgehammer": req_h, "Mythic Piece": req_p}
+                                    cands.append({"type": "mast", "troop": troop, "slot": slot, "nxt_t": c_tier, "cost": costs, "eff": _hg_eff(s_delta * grads[r_i, s_col], costs)})
+
+                    if not cands:
+                        break
+                    cands.sort(key=lambda x: x["eff"], reverse=True)
+                    w = cands[0]
+                    for ck, cv in w["cost"].items():
+                        hg_wallet[ck] -= cv
+                    if w["type"] in ("lvl", "asc"):
+                        active_hg[w["troop"]][w["slot"]]["lvl"] += 1
+                        active_hg[w["troop"]][w["slot"]]["tier"] = w["nxt_t"]
+                    else:
+                        active_hg[w["troop"]][w["slot"]]["mastery"] += 1
+
+                for r_i, troop in enumerate(troop_list):
+                    o_leth = _piece_eff_stat(**orig_hg[troop]["Helm"]) + _piece_eff_stat(**orig_hg[troop]["Boots"])
+                    n_leth = _piece_eff_stat(**active_hg[troop]["Helm"]) + _piece_eff_stat(**active_hg[troop]["Boots"])
+                    active_mat[r_i, 2] += (n_leth - o_leth)
+
+                    o_hp = _piece_eff_stat(**orig_hg[troop]["Gloves"]) + _piece_eff_stat(**orig_hg[troop]["Chest"])
+                    n_hp = _piece_eff_stat(**active_hg[troop]["Gloves"]) + _piece_eff_stat(**active_hg[troop]["Chest"])
+                    active_mat[r_i, 3] += (n_hp - o_hp)
+
+                    for slot in ["Helm", "Gloves", "Chest", "Boots"]:
+                        oa, od = _imbuement_exp_bonuses(orig_hg[troop][slot]["tier"], orig_hg[troop][slot]["lvl"], slot)
+                        na, nd = _imbuement_exp_bonuses(active_hg[troop][slot]["tier"], active_hg[troop][slot]["lvl"], slot)
+                        active_mat[r_i, 0] += (na - oa)
+                        active_mat[r_i, 1] += (nd - od)
+
+                # ---------------------------------------------------------
+                # 2. SIMULATE CHARMS BAG DUMP (IN MEMORY)
+                # ---------------------------------------------------------
+                ch_wallet = {"Guides": int(inv_guides), "Designs": int(inv_designs)}
+                for _ in range(1000):
+                    cands = []
+                    w_g = 1.0 / (max(1, ch_wallet["Guides"]) ** 2)
+                    w_d = 1.0 / (max(1, ch_wallet["Designs"]) ** 2)
+                    for r_i, troop in enumerate(troop_list):
+                        ch_sens = grads[r_i, 2] + grads[r_i, 3]
+                        for s_idx, c_lvl in enumerate(active_charms[troop]):
+                            if c_lvl >= max_charm_idx:
                                 continue
-                            pct = amt / max_hg_budget[item_k]
-                            if item_k in ["Forgehammer", "Mithril", "Mythic Piece"] or (item_k == "XP" and is_red):
-                                pct *= 10.0
-                            used_pct += pct
-                        return gain_val / max(0.0001, used_pct * 100.0)
+                            t_lvl = c_lvl + 1
+                            rg, rd = charm_atlas["guides"][t_lvl], charm_atlas["designs"][t_lvl]
+                            if ch_wallet["Guides"] >= rg and ch_wallet["Designs"] >= rd and (rg > 0 or rd > 0):
+                                sd = max(0.001, charm_atlas["deltas"][t_lvl])
+                                eff = (sd * ch_sens) / max(1e-12, (rg * w_g) + (rd * w_d))
+                                cands.append({"troop": troop, "slot": s_idx, "nxt": t_lvl, "g": rg, "d": rd, "eff": eff})
+                    if not cands:
+                        break
+                    cands.sort(key=lambda x: x["eff"], reverse=True)
+                    w = cands[0]
+                    ch_wallet["Guides"] -= w["g"]
+                    ch_wallet["Designs"] -= w["d"]
+                    active_charms[w["troop"]][w["slot"]] = w["nxt"]
 
-                    for _ in range(3000):
-                        cands = []
-                        for r_i, troop in enumerate(troop_list):
-                            for slot in ["Helm", "Gloves", "Chest", "Boots"]:
-                                cur_p = active_hg[troop][slot]
-                                c_lvl, c_tier, c_mast = cur_p["lvl"], cur_p["tier"], cur_p["mastery"]
-                                s_col = 2 if slot in ["Helm", "Boots"] else 3
-                                cur_val = _piece_eff_stat(c_tier, c_lvl, c_mast)
+                for r_i, troop in enumerate(troop_list):
+                    old_c = sum(sum(charm_atlas["deltas"][:lvl + 1]) for lvl in orig_charms[troop])
+                    new_c = sum(sum(charm_atlas["deltas"][:lvl + 1]) for lvl in active_charms[troop])
+                    active_mat[r_i, 2] += (new_c - old_c)
+                    active_mat[r_i, 3] += (new_c - old_c)
 
-                                if c_lvl in ascension_table:
-                                    if not (skip_conquest_gates and c_lvl in (139, 179)):
-                                        req_m, req_mith, req_p = ascension_table[c_lvl]
-                                        if c_mast >= req_m and hg_wallet["Mithril"] >= req_mith and hg_wallet["Mythic Piece"] >= req_p:
-                                            nxt_t = "Red" if (c_lvl == 100 and c_tier == "Mythic") else c_tier
-                                            b_delta = max(0.01, _piece_eff_stat(nxt_t, c_lvl + 1, c_mast) - cur_val)
-                                            ca, cd = _imbuement_exp_bonuses(c_tier, c_lvl, slot)
-                                            na, nd = _imbuement_exp_bonuses(nxt_t, c_lvl + 1, slot)
-                                            c_gain = (b_delta * grads[r_i, s_col]) + ((na - ca) * grads[r_i, 0]) + ((nd - cd) * grads[r_i, 1])
-                                            costs = {"Mithril": req_mith, "Mythic Piece": req_p}
-                                            cands.append({"type": "asc", "troop": troop, "slot": slot, "nxt_t": nxt_t, "cost": costs, "eff": _hg_eff(c_gain, costs, True)})
-                                else:
-                                    req_xp = calculate_hero_gear_xp_cost(c_lvl)
-                                    if req_xp > 0 and hg_wallet["XP"] >= req_xp and c_lvl < 200:
-                                        s_delta = max(0.001, _piece_eff_stat(c_tier, c_lvl + 1, c_mast) - cur_val)
-                                        costs = {"XP": req_xp}
-                                        cands.append({"type": "lvl", "troop": troop, "slot": slot, "nxt_t": c_tier, "cost": costs, "eff": _hg_eff(s_delta * grads[r_i, s_col], costs, c_lvl >= 100)})
+                # ---------------------------------------------------------
+                # 3. SIMULATE GOVERNOR GEAR BAG DUMP (IN MEMORY)
+                # ---------------------------------------------------------
+                gv_wallet = {"Satin": int(inv_satin), "Threads": int(inv_threads), "Vision": int(inv_vision)}
+                max_gv_idx = len(gov_names) - 1
+                tot_def_g = float(np.sum(grads[:, 1]))
+                tot_atk_g = float(np.sum(grads[:, 0]))
 
-                                if c_tier != "Epic" and c_lvl >= 20 and c_mast < 20:
-                                    req_h = (c_mast + 1) * 10
-                                    req_p = max(0, c_mast - 9)
-                                    if hg_wallet["Forgehammer"] >= req_h and hg_wallet["Mythic Piece"] >= req_p:
-                                        s_delta = max(0.01, _piece_eff_stat(c_tier, c_lvl, c_mast + 1) - cur_val)
-                                        costs = {"Forgehammer": req_h, "Mythic Piece": req_p}
-                                        cands.append({"type": "mast", "troop": troop, "slot": slot, "nxt_t": c_tier, "cost": costs, "eff": _hg_eff(s_delta * grads[r_i, s_col], costs)})
+                def _gov_sets(g_state):
+                    all6 = list(g_state["infantry"]) + list(g_state["cavalry"]) + list(g_state["archer"])
+                    s_d = sorted(all6, reverse=True)
+                    return s_d[2], s_d[5], all6
 
-                        if not cands:
-                            break
-                        cands.sort(key=lambda x: x["eff"], reverse=True)
-                        w = cands[0]
-                        for ck, cv in w["cost"].items():
-                            hg_wallet[ck] -= cv
-                        if w["type"] in ("lvl", "asc"):
-                            active_hg[w["troop"]][w["slot"]]["lvl"] += 1
-                            active_hg[w["troop"]][w["slot"]]["tier"] = w["nxt_t"]
-                        else:
-                            active_hg[w["troop"]][w["slot"]]["mastery"] += 1
+                for _ in range(1000):
+                    cands = []
+                    w_s = 1.0 / (max(1, gv_wallet["Satin"]) ** 2)
+                    w_t = 1.0 / (max(1, gv_wallet["Threads"]) ** 2)
+                    w_v = 1.0 / (max(1, gv_wallet["Vision"]) ** 2)
+                    c3_i, c6_i, all6_c = _gov_sets(active_gov)
 
-                    # Apply Hero Gear deltas to active_mat
                     for r_i, troop in enumerate(troop_list):
-                        o_leth = _piece_eff_stat(**orig_hg[troop]["Helm"]) + _piece_eff_stat(**orig_hg[troop]["Boots"])
-                        n_leth = _piece_eff_stat(**active_hg[troop]["Helm"]) + _piece_eff_stat(**active_hg[troop]["Boots"])
-                        active_mat[r_i, 2] += (n_leth - o_leth)
+                        gv_sens = grads[r_i, 0] + grads[r_i, 1]
+                        for p_idx, c_lvl in enumerate(active_gov[troop]):
+                            if c_lvl >= max_gv_idx:
+                                continue
+                            t_lvl = c_lvl + 1
+                            rs, rt, rv = gov_atlas["satin"][t_lvl], gov_atlas["threads"][t_lvl], gov_atlas["vision"][t_lvl]
+                            if gv_wallet["Satin"] >= rs and gv_wallet["Threads"] >= rt and gv_wallet["Vision"] >= rv and (rs + rt + rv > 0):
+                                b_delta = max(0.001, gov_atlas["deltas"][t_lvl])
+                                set_gain = 0.0
+                                if c_lvl == c6_i:
+                                    j6 = max(0.0, gov_atlas["set_bonuses"][t_lvl] - gov_atlas["set_bonuses"][c6_i])
+                                    set_gain += (j6 / float(max(1, sum(1 for x in all6_c if x == c6_i)))) * tot_atk_g
+                                if c_lvl == c3_i:
+                                    j3 = max(0.0, gov_atlas["set_bonuses"][t_lvl] - gov_atlas["set_bonuses"][c3_i])
+                                    set_gain += (j3 / float(max(1, 3 - sum(1 for x in all6_c if x >= t_lvl)))) * tot_def_g
+                                eff = ((b_delta * gv_sens) + set_gain) / max(1e-12, (rs * w_s) + (rt * w_t) + (rv * w_v))
+                                cands.append({"troop": troop, "slot": p_idx, "nxt": t_lvl, "s": rs, "t": rt, "v": rv, "eff": eff})
+                    if not cands:
+                        break
+                    cands.sort(key=lambda x: x["eff"], reverse=True)
+                    w = cands[0]
+                    gv_wallet["Satin"] -= w["s"]
+                    gv_wallet["Threads"] -= w["t"]
+                    gv_wallet["Vision"] -= w["v"]
+                    active_gov[w["troop"]][w["slot"]] = w["nxt"]
 
-                        o_hp = _piece_eff_stat(**orig_hg[troop]["Gloves"]) + _piece_eff_stat(**orig_hg[troop]["Chest"])
-                        n_hp = _piece_eff_stat(**active_hg[troop]["Gloves"]) + _piece_eff_stat(**active_hg[troop]["Chest"])
-                        active_mat[r_i, 3] += (n_hp - o_hp)
+                o3, o6, _ = _gov_sets(orig_gov)
+                n3, n6, _ = _gov_sets(active_gov)
+                d_3pc_def = gov_atlas["set_bonuses"][n3] - gov_atlas["set_bonuses"][o3]
+                d_6pc_atk = gov_atlas["set_bonuses"][n6] - gov_atlas["set_bonuses"][o6]
+                for r_i, troop in enumerate(troop_list):
+                    o_gv = sum(gov_atlas["deltas"][:orig_gov[troop][0] + 1]) + sum(gov_atlas["deltas"][:orig_gov[troop][1] + 1])
+                    n_gv = sum(gov_atlas["deltas"][:active_gov[troop][0] + 1]) + sum(gov_atlas["deltas"][:active_gov[troop][1] + 1])
+                    active_mat[r_i, 0] += (n_gv - o_gv) + d_6pc_atk
+                    active_mat[r_i, 1] += (n_gv - o_gv) + d_3pc_def
 
-                        for slot in ["Helm", "Gloves", "Chest", "Boots"]:
-                            oa, od = _imbuement_exp_bonuses(orig_hg[troop][slot]["tier"], orig_hg[troop][slot]["lvl"], slot)
-                            na, nd = _imbuement_exp_bonuses(active_hg[troop][slot]["tier"], active_hg[troop][slot]["lvl"], slot)
-                            active_mat[r_i, 0] += (na - oa)
-                            active_mat[r_i, 1] += (nd - od)
+                # ---------------------------------------------------------
+                # 4. RE-MEASURE POST-DUMP GAUNTLET GRADIENTS
+                # ---------------------------------------------------------
+                p_msg.markdown("**🔄 Re-measuring Post-Dump Gauntlet Gradients...**")
+                grads, after_win, after_my, after_opp, after_sc_list, per_sc_grads = _measure_gauntlet_grads(
+                    active_mat, int(prio_mc_runs), p_bar, 0.50, 0.45
+                )
 
-                    # ---------------------------------------------------------
-                    # 2. SIMULATE CHARMS BAG DUMP (IN MEMORY)
-                    # ---------------------------------------------------------
-                    ch_wallet = {"Guides": int(inv_guides), "Designs": int(inv_designs)}
-                    for _ in range(1000):
-                        cands = []
-                        w_g = 1.0 / (max(1, ch_wallet["Guides"]) ** 2)
-                        w_d = 1.0 / (max(1, ch_wallet["Designs"]) ** 2)
-                        for r_i, troop in enumerate(troop_list):
-                            ch_sens = grads[r_i, 2] + grads[r_i, 3]
-                            for s_idx, c_lvl in enumerate(active_charms[troop]):
-                                if c_lvl >= max_charm_idx:
-                                    continue
-                                t_lvl = c_lvl + 1
-                                rg, rd = charm_atlas["guides"][t_lvl], charm_atlas["designs"][t_lvl]
-                                if ch_wallet["Guides"] >= rg and ch_wallet["Designs"] >= rd and (rg > 0 or rd > 0):
-                                    sd = max(0.001, charm_atlas["deltas"][t_lvl])
-                                    eff = (sd * ch_sens) / max(1e-12, (rg * w_g) + (rd * w_d))
-                                    cands.append({"troop": troop, "slot": s_idx, "nxt": t_lvl, "g": rg, "d": rd, "eff": eff})
-                        if not cands:
-                            break
-                        cands.sort(key=lambda x: x["eff"], reverse=True)
-                        w = cands[0]
-                        ch_wallet["Guides"] -= w["g"]
-                        ch_wallet["Designs"] -= w["d"]
-                        active_charms[w["troop"]][w["slot"]] = w["nxt"]
+                up_rows = []
+                for troop in troop_list:
+                    for slot in ["Helm", "Gloves", "Chest", "Boots"]:
+                        o_p, n_p = orig_hg[troop][slot], active_hg[troop][slot]
+                        if o_p != n_p:
+                            up_rows.append({
+                                "System": "🛡️ Hero Gear",
+                                "Piece": f"{troop.capitalize()} {slot}",
+                                "Projected Change": f"{o_p['tier']} Lv{o_p['lvl']} M{o_p['mastery']} ➔ {n_p['tier']} Lv{n_p['lvl']} M{n_p['mastery']}"
+                            })
+                    for s_idx in range(6):
+                        if orig_charms[troop][s_idx] != active_charms[troop][s_idx]:
+                            up_rows.append({
+                                "System": "⚡ Charms",
+                                "Piece": f"{troop.capitalize()} Slot #{s_idx + 1}",
+                                "Projected Change": f"{charm_names[orig_charms[troop][s_idx]]} ➔ {charm_names[active_charms[troop][s_idx]]}"
+                            })
+                    for p_idx in range(2):
+                        if orig_gov[troop][p_idx] != active_gov[troop][p_idx]:
+                            up_rows.append({
+                                "System": "👑 Gov Gear",
+                                "Piece": f"{troop.capitalize()} Piece #{p_idx + 1}",
+                                "Projected Change": f"{gov_names[orig_gov[troop][p_idx]]} ➔ {gov_names[active_gov[troop][p_idx]]}"
+                            })
 
-                    # Apply Charm deltas to active_mat (Lethality & Health)
-                    for r_i, troop in enumerate(troop_list):
-                        old_c = sum(sum(charm_atlas["deltas"][:lvl + 1]) for lvl in orig_charms[troop])
-                        new_c = sum(sum(charm_atlas["deltas"][:lvl + 1]) for lvl in active_charms[troop])
-                        active_mat[r_i, 2] += (new_c - old_c)
-                        active_mat[r_i, 3] += (new_c - old_c)
-
-                    # ---------------------------------------------------------
-                    # 3. SIMULATE GOVERNOR GEAR BAG DUMP (IN MEMORY)
-                    # ---------------------------------------------------------
-                    gv_wallet = {"Satin": int(inv_satin), "Threads": int(inv_threads), "Vision": int(inv_vision)}
-                    max_gv_idx = len(gov_names) - 1
-                    tot_def_g = float(np.sum(grads[:, 1]))
-                    tot_atk_g = float(np.sum(grads[:, 0]))
-
-                    def _gov_sets(g_state):
-                        all6 = list(g_state["infantry"]) + list(g_state["cavalry"]) + list(g_state["archer"])
-                        s_d = sorted(all6, reverse=True)
-                        return s_d[2], s_d[5], all6
-
-                    for _ in range(1000):
-                        cands = []
-                        w_s = 1.0 / (max(1, gv_wallet["Satin"]) ** 2)
-                        w_t = 1.0 / (max(1, gv_wallet["Threads"]) ** 2)
-                        w_v = 1.0 / (max(1, gv_wallet["Vision"]) ** 2)
-                        c3_i, c6_i, all6_c = _gov_sets(active_gov)
-
-                        for r_i, troop in enumerate(troop_list):
-                            gv_sens = grads[r_i, 0] + grads[r_i, 1]
-                            for p_idx, c_lvl in enumerate(active_gov[troop]):
-                                if c_lvl >= max_gv_idx:
-                                    continue
-                                t_lvl = c_lvl + 1
-                                rs, rt, rv = gov_atlas["satin"][t_lvl], gov_atlas["threads"][t_lvl], gov_atlas["vision"][t_lvl]
-                                if gv_wallet["Satin"] >= rs and gv_wallet["Threads"] >= rt and gv_wallet["Vision"] >= rv and (rs + rt + rv > 0):
-                                    b_delta = max(0.001, gov_atlas["deltas"][t_lvl])
-                                    set_gain = 0.0
-                                    if c_lvl == c6_i:
-                                        j6 = max(0.0, gov_atlas["set_bonuses"][t_lvl] - gov_atlas["set_bonuses"][c6_i])
-                                        set_gain += (j6 / float(max(1, sum(1 for x in all6_c if x == c6_i)))) * tot_atk_g
-                                    if c_lvl == c3_i:
-                                        j3 = max(0.0, gov_atlas["set_bonuses"][t_lvl] - gov_atlas["set_bonuses"][c3_i])
-                                        set_gain += (j3 / float(max(1, 3 - sum(1 for x in all6_c if x >= t_lvl)))) * tot_def_g
-                                    eff = ((b_delta * gv_sens) + set_gain) / max(1e-12, (rs * w_s) + (rt * w_t) + (rv * w_v))
-                                    cands.append({"troop": troop, "slot": p_idx, "nxt": t_lvl, "s": rs, "t": rt, "v": rv, "eff": eff})
-                        if not cands:
-                            break
-                        cands.sort(key=lambda x: x["eff"], reverse=True)
-                        w = cands[0]
-                        gv_wallet["Satin"] -= w["s"]
-                        gv_wallet["Threads"] -= w["t"]
-                        gv_wallet["Vision"] -= w["v"]
-                        active_gov[w["troop"]][w["slot"]] = w["nxt"]
-
-                    # Apply Governor Gear deltas to active_mat (Attack & Defense + 3pc Def / 6pc Atk)
-                    o3, o6, _ = _gov_sets(orig_gov)
-                    n3, n6, _ = _gov_sets(active_gov)
-                    d_3pc_def = gov_atlas["set_bonuses"][n3] - gov_atlas["set_bonuses"][o3]
-                    d_6pc_atk = gov_atlas["set_bonuses"][n6] - gov_atlas["set_bonuses"][o6]
-                    for r_i, troop in enumerate(troop_list):
-                        o_gv = sum(gov_atlas["deltas"][:orig_gov[troop][0] + 1]) + sum(gov_atlas["deltas"][:orig_gov[troop][1] + 1])
-                        n_gv = sum(gov_atlas["deltas"][:active_gov[troop][0] + 1]) + sum(gov_atlas["deltas"][:active_gov[troop][1] + 1])
-                        active_mat[r_i, 0] += (n_gv - o_gv) + d_6pc_atk
-                        active_mat[r_i, 1] += (n_gv - o_gv) + d_3pc_def
-
-                    # ---------------------------------------------------------
-                    # 4. RE-MEASURE POST-DUMP GRADIENTS & COMBAT IMPACT
-                    # ---------------------------------------------------------
-                    grads, _, after_win, after_my, after_opp = _measure_grads(active_mat, int(prio_mc_runs))
-
-                    # Build concise summary of projected upgrades + downloadable JSON
-                    up_rows = []
-                    for troop in troop_list:
-                        for slot in ["Helm", "Gloves", "Chest", "Boots"]:
-                            o_p, n_p = orig_hg[troop][slot], active_hg[troop][slot]
-                            if o_p != n_p:
-                                up_rows.append({
-                                    "System": "🛡️ Hero Gear",
-                                    "Piece": f"{troop.capitalize()} {slot}",
-                                    "Projected Change": f"{o_p['tier']} Lv{o_p['lvl']} M{o_p['mastery']} ➔ {n_p['tier']} Lv{n_p['lvl']} M{n_p['mastery']}"
-                                })
-                        for s_idx in range(6):
-                            if orig_charms[troop][s_idx] != active_charms[troop][s_idx]:
-                                up_rows.append({
-                                    "System": "⚡ Charms",
-                                    "Piece": f"{troop.capitalize()} Slot #{s_idx + 1}",
-                                    "Projected Change": f"{charm_names[orig_charms[troop][s_idx]]} ➔ {charm_names[active_charms[troop][s_idx]]}"
-                                })
-                        for p_idx in range(2):
-                            if orig_gov[troop][p_idx] != active_gov[troop][p_idx]:
-                                up_rows.append({
-                                    "System": "👑 Gov Gear",
-                                    "Piece": f"{troop.capitalize()} Piece #{p_idx + 1}",
-                                    "Projected Change": f"{gov_names[orig_gov[troop][p_idx]]} ➔ {gov_names[active_gov[troop][p_idx]]}"
-                                })
-
-                    short_map = {"infantry": "inf", "cavalry": "cav", "archer": "arc"}
-                    proj_inv = {
-                        "hero_gear_slots": {
-                            f"g_{short_map[t]}_{s.lower()}": {
-                                "t": active_hg[t][s]["tier"],
-                                "l": int(active_hg[t][s]["lvl"]),
-                                "m": int(active_hg[t][s]["mastery"])
-                            }
-                            for t in troop_list for s in ["Helm", "Gloves", "Chest", "Boots"]
-                        },
-                        "hero_gear_materials": {
-                            "g_xp_green": int(hg_wallet["XP"] // 10),
-                            "g_xp_purple": 0, "g_xp_com": 0, "g_xp_uncom": 0, "g_xp_rare": 0, "g_xp_epic": 0,
-                            "g_inv_hammers": int(hg_wallet["Forgehammer"]),
-                            "g_inv_mithril": int(hg_wallet["Mithril"]),
-                            "g_inv_pieces": int(hg_wallet["Mythic Piece"]),
-                        },
-                        "charms_slots": {
-                            "inf": [int(x) for x in active_charms["infantry"]],
-                            "cav": [int(x) for x in active_charms["cavalry"]],
-                            "arc": [int(x) for x in active_charms["archer"]],
-                        },
-                        "charms_materials": {
-                            "ch_inv_guides": int(ch_wallet["Guides"]),
-                            "ch_inv_designs": int(ch_wallet["Designs"]),
-                        },
-                        "gov_gear_slots": {
-                            "inf": [int(x) for x in active_gov["infantry"]],
-                            "cav": [int(x) for x in active_gov["cavalry"]],
-                            "arc": [int(x) for x in active_gov["archer"]],
-                        },
-                        "gov_gear_materials": {
-                            "gv_inv_satin": int(gv_wallet["Satin"]),
-                            "gv_inv_threads": int(gv_wallet["Threads"]),
-                            "gv_inv_vision": int(gv_wallet["Vision"]),
+                short_map = {"infantry": "inf", "cavalry": "cav", "archer": "arc"}
+                proj_inv = {
+                    "hero_gear_slots": {
+                        f"g_{short_map[t]}_{s.lower()}": {
+                            "t": active_hg[t][s]["tier"],
+                            "l": int(active_hg[t][s]["lvl"]),
+                            "m": int(active_hg[t][s]["mastery"])
                         }
+                        for t in troop_list for s in ["Helm", "Gloves", "Chest", "Boots"]
+                    },
+                    "hero_gear_materials": {
+                        "g_xp_green": int(hg_wallet["XP"] // 10),
+                        "g_xp_purple": 0, "g_xp_com": 0, "g_xp_uncom": 0, "g_xp_rare": 0, "g_xp_epic": 0,
+                        "g_inv_hammers": int(hg_wallet["Forgehammer"]),
+                        "g_inv_mithril": int(hg_wallet["Mithril"]),
+                        "g_inv_pieces": int(hg_wallet["Mythic Piece"]),
+                    },
+                    "charms_slots": {
+                        "inf": [int(x) for x in active_charms["infantry"]],
+                        "cav": [int(x) for x in active_charms["cavalry"]],
+                        "arc": [int(x) for x in active_charms["archer"]],
+                    },
+                    "charms_materials": {
+                        "ch_inv_guides": int(ch_wallet["Guides"]),
+                        "ch_inv_designs": int(ch_wallet["Designs"]),
+                    },
+                    "gov_gear_slots": {
+                        "inf": [int(x) for x in active_gov["infantry"]],
+                        "cav": [int(x) for x in active_gov["cavalry"]],
+                        "arc": [int(x) for x in active_gov["archer"]],
+                    },
+                    "gov_gear_materials": {
+                        "gv_inv_satin": int(gv_wallet["Satin"]),
+                        "gv_inv_threads": int(gv_wallet["Threads"]),
+                        "gv_inv_vision": int(gv_wallet["Vision"]),
                     }
-
-                    dump_summary = {
-                        "before_win": before_win, "after_win": after_win,
-                        "before_my": before_my, "after_my": after_my,
-                        "before_opp": before_opp, "after_opp": after_opp,
-                        "stat_deltas": active_mat - orig_mat,
-                        "upgrades": up_rows,
-                        "rem_hg": hg_wallet, "rem_ch": ch_wallet, "rem_gv": gv_wallet,
-                        "proj_json": json.dumps(proj_inv, indent=4)
-                    }
-
-                # =============================================================
-                # PRIORITY RANKER (RUNS ON LIVE OR POST-DUMP STATE)
-                # =============================================================
-                COST_WEIGHT = {
-                    "satin": 2.0, "thread": 200.0, "vision": 1000.0,
-                    "guide": 1000.0, "design": 1000.0,
-                    "hammer": 2500.0, "mithril": 10000.0, "mythic_piece": 250000.0
                 }
 
-                priorities = []
+                sc_compare_rows = []
+                for b_m, a_m in zip(before_sc_list, after_sc_list):
+                    sc_compare_rows.append({
+                        "Scenario": b_m["Scenario"],
+                        "Weight": b_m["Weight"],
+                        "Before Win %": f"{b_m['win']:.1f}%",
+                        "After Win %": f"{a_m['win']:.1f}% ({a_m['win'] - b_m['win']:+.1f}%)",
+                        "Your Survivors": f"{a_m['my_surv']:,.0f} ({a_m['my_surv'] - b_m['my_surv']:+,.0f})",
+                    })
 
-                # --- A. HERO GEAR (Mastery & Ascension per Piece) ---
-                for r_i, troop in enumerate(troop_list):
-                    for slot, col_i, stat_lbl in [("Helm", 2, "Lethality"), ("Boots", 2, "Lethality"), ("Gloves", 3, "Health"), ("Chest", 3, "Health")]:
-                        p = active_hg[troop][slot]
-                        cur_stat = _piece_eff_stat(p["tier"], p["lvl"], p["mastery"])
+                dump_summary = {
+                    "before_win": before_win, "after_win": after_win,
+                    "before_my": before_my, "after_my": after_my,
+                    "before_opp": before_opp, "after_opp": after_opp,
+                    "sc_compare": sc_compare_rows,
+                    "stat_deltas": active_mat - orig_mat,
+                    "upgrades": up_rows,
+                    "rem_hg": hg_wallet, "rem_ch": ch_wallet, "rem_gv": gv_wallet,
+                    "proj_json": json.dumps(proj_inv, indent=4)
+                }
 
-                        if p["tier"] != "Epic" and p["lvl"] >= 20 and p["mastery"] < 20:
-                            nxt_stat = _piece_eff_stat(p["tier"], p["lvl"], p["mastery"] + 1)
-                            req_h = (p["mastery"] + 1) * 10
-                            req_p = max(0, p["mastery"] - 9)
-                            cost = (req_h * COST_WEIGHT["hammer"]) + (req_p * COST_WEIGHT["mythic_piece"])
-                            gain = (nxt_stat - cur_stat) * grads[r_i, col_i]
-                            buy_str = "Forgehammers" + (" + Mythic Gear" if req_p > 0 else "")
-                            priorities.append({
-                                "Category": "🛡️ Hero Gear",
-                                "Target": f"{troop.capitalize()} {slot} ({stat_lbl})",
-                                "Next Step": f"Mastery {p['mastery']} ➔ {p['mastery'] + 1}",
-                                "Buy in Stores": buy_str,
-                                "Raw ROI": gain / max(1.0, cost)
-                            })
+            # =============================================================
+            # PRIORITY RANKER (RUNS ON BLENDED GAUNTLET GRADIENTS)
+            # =============================================================
+            COST_WEIGHT = {
+                "satin": 2.0, "thread": 200.0, "vision": 1000.0,
+                "guide": 1000.0, "design": 1000.0,
+                "hammer": 2500.0, "mithril": 10000.0, "mythic_piece": 250000.0
+            }
 
-                        if p["lvl"] in ascension_table:
-                            req_m_lvl, req_mith, req_p = ascension_table[p["lvl"]]
-                            nxt_t = "Red" if (p["lvl"] == 100 and p["tier"] == "Mythic") else p["tier"]
-                            nxt_stat = _piece_eff_stat(nxt_t, p["lvl"] + 1, p["mastery"])
-                            ca, cd = _imbuement_exp_bonuses(p["tier"], p["lvl"], slot)
-                            na, nd = _imbuement_exp_bonuses(nxt_t, p["lvl"] + 1, slot)
-                            cost = (req_mith * COST_WEIGHT["mithril"]) + (req_p * COST_WEIGHT["mythic_piece"])
-                            gain = (max(0.01, nxt_stat - cur_stat) * grads[r_i, col_i]) + ((na - ca) * grads[r_i, 0]) + ((nd - cd) * grads[r_i, 1])
-                            buy_parts = []
-                            if req_mith > 0: buy_parts.append("Mithril")
-                            if req_p > 0: buy_parts.append("Mythic Gear")
-                            priorities.append({
-                                "Category": "🛡️ Hero Gear",
-                                "Target": f"{troop.capitalize()} {slot} (Ascend)",
-                                "Next Step": f"Lv {p['lvl']} ➔ {p['lvl'] + 1} ({nxt_t})",
-                                "Buy in Stores": " + ".join(buy_parts) if buy_parts else "Gear XP",
-                                "Raw ROI": gain / max(1.0, cost)
-                            })
+            priorities = []
 
-                # --- B. CHARMS (Best Next Slot per Troop Class) ---
-                for r_i, troop in enumerate(troop_list):
-                    best_ch = None
-                    for s_idx, lvl in enumerate(active_charms[troop]):
-                        if lvl >= max_charm_idx:
-                            continue
-                        nxt = lvl + 1
-                        req_g = charm_atlas["guides"][nxt]
-                        req_d = charm_atlas["designs"][nxt]
-                        cost = (req_g * COST_WEIGHT["guide"]) + (req_d * COST_WEIGHT["design"])
-                        gain = charm_atlas["deltas"][nxt] * (grads[r_i, 2] + grads[r_i, 3])
-                        roi = gain / max(1.0, cost)
-                        if best_ch is None or roi > best_ch["Raw ROI"]:
-                            best_ch = {
-                                "Category": "⚡ Charms",
-                                "Target": f"{troop.capitalize()} Charms (Slot #{s_idx + 1})",
-                                "Next Step": f"{charm_names[lvl]} ➔ {charm_names[nxt]}",
-                                "Buy in Stores": "Charm Guides & Designs",
-                                "Raw ROI": roi
-                            }
-                    if best_ch:
-                        priorities.append(best_ch)
+            # --- A. HERO GEAR (Mastery & Ascension per Piece) ---
+            for r_i, troop in enumerate(troop_list):
+                for slot, col_i, stat_lbl in [("Helm", 2, "Lethality"), ("Boots", 2, "Lethality"), ("Gloves", 3, "Health"), ("Chest", 3, "Health")]:
+                    p = active_hg[troop][slot]
+                    cur_stat = _piece_eff_stat(p["tier"], p["lvl"], p["mastery"])
 
-                # --- C. GOVERNOR GEAR (Best Next Piece per Troop Class, incl. 3pc/6pc Set Lookahead) ---
-                all_6_gv = list(active_gov["infantry"]) + list(active_gov["cavalry"]) + list(active_gov["archer"])
-                s_desc = sorted(all_6_gv, reverse=True)
-                c3, c6 = s_desc[2], s_desc[5]
-                total_army_def_grad = float(np.sum(grads[:, 1]))
-                total_army_atk_grad = float(np.sum(grads[:, 0]))
+                    if p["tier"] != "Epic" and p["lvl"] >= 20 and p["mastery"] < 20:
+                        nxt_stat = _piece_eff_stat(p["tier"], p["lvl"], p["mastery"] + 1)
+                        req_h = (p["mastery"] + 1) * 10
+                        req_p = max(0, p["mastery"] - 9)
+                        cost = (req_h * COST_WEIGHT["hammer"]) + (req_p * COST_WEIGHT["mythic_piece"])
+                        gain = (nxt_stat - cur_stat) * grads[r_i, col_i]
+                        buy_str = "Forgehammers" + (" + Mythic Gear" if req_p > 0 else "")
+                        priorities.append({
+                            "Category": "🛡️ Hero Gear",
+                            "Target": f"{troop.capitalize()} {slot} ({stat_lbl})",
+                            "Next Step": f"Mastery {p['mastery']} ➔ {p['mastery'] + 1}",
+                            "Buy in Stores": buy_str,
+                            "Raw ROI": gain / max(1.0, cost)
+                        })
 
-                for r_i, troop in enumerate(troop_list):
-                    best_gv = None
-                    for p_idx, lvl in enumerate(active_gov[troop]):
-                        if lvl >= len(gov_names) - 1:
-                            continue
-                        nxt = lvl + 1
-                        req_s, req_t, req_v = gov_atlas["satin"][nxt], gov_atlas["threads"][nxt], gov_atlas["vision"][nxt]
-                        cost = (req_s * COST_WEIGHT["satin"]) + (req_t * COST_WEIGHT["thread"]) + (req_v * COST_WEIGHT["vision"])
+                    if p["lvl"] in ascension_table:
+                        req_m_lvl, req_mith, req_p = ascension_table[p["lvl"]]
+                        nxt_t = "Red" if (p["lvl"] == 100 and p["tier"] == "Mythic") else p["tier"]
+                        nxt_stat = _piece_eff_stat(nxt_t, p["lvl"] + 1, p["mastery"])
+                        ca, cd = _imbuement_exp_bonuses(p["tier"], p["lvl"], slot)
+                        na, nd = _imbuement_exp_bonuses(nxt_t, p["lvl"] + 1, slot)
+                        cost = (req_mith * COST_WEIGHT["mithril"]) + (req_p * COST_WEIGHT["mythic_piece"])
+                        gain = (max(0.01, nxt_stat - cur_stat) * grads[r_i, col_i]) + ((na - ca) * grads[r_i, 0]) + ((nd - cd) * grads[r_i, 1])
+                        buy_parts = []
+                        if req_mith > 0: buy_parts.append("Mithril")
+                        if req_p > 0: buy_parts.append("Mythic Gear")
+                        priorities.append({
+                            "Category": "🛡️ Hero Gear",
+                            "Target": f"{troop.capitalize()} {slot} (Ascend)",
+                            "Next Step": f"Lv {p['lvl']} ➔ {p['lvl'] + 1} ({nxt_t})",
+                            "Buy in Stores": " + ".join(buy_parts) if buy_parts else "Gear XP",
+                            "Raw ROI": gain / max(1.0, cost)
+                        })
 
-                        set_gain = 0.0
-                        if lvl == c6:
-                            jump = max(0.0, gov_atlas["set_bonuses"][nxt] - gov_atlas["set_bonuses"][c6])
-                            set_gain += (jump / float(max(1, sum(1 for x in all_6_gv if x == c6)))) * total_army_atk_grad
-                        if lvl == c3:
-                            jump = max(0.0, gov_atlas["set_bonuses"][nxt] - gov_atlas["set_bonuses"][c3])
-                            set_gain += (jump / float(max(1, 3 - sum(1 for x in all_6_gv if x >= nxt)))) * total_army_def_grad
+            # --- B. CHARMS (Best Next Slot per Troop Class) ---
+            for r_i, troop in enumerate(troop_list):
+                best_ch = None
+                for s_idx, lvl in enumerate(active_charms[troop]):
+                    if lvl >= max_charm_idx:
+                        continue
+                    nxt = lvl + 1
+                    req_g = charm_atlas["guides"][nxt]
+                    req_d = charm_atlas["designs"][nxt]
+                    cost = (req_g * COST_WEIGHT["guide"]) + (req_d * COST_WEIGHT["design"])
+                    gain = charm_atlas["deltas"][nxt] * (grads[r_i, 2] + grads[r_i, 3])
+                    roi = gain / max(1.0, cost)
+                    if best_ch is None or roi > best_ch["Raw ROI"]:
+                        best_ch = {
+                            "Category": "⚡ Charms",
+                            "Target": f"{troop.capitalize()} Charms (Slot #{s_idx + 1})",
+                            "Next Step": f"{charm_names[lvl]} ➔ {charm_names[nxt]}",
+                            "Buy in Stores": "Charm Guides & Designs",
+                            "Raw ROI": roi
+                        }
+                if best_ch:
+                    priorities.append(best_ch)
 
-                        gain = (gov_atlas["deltas"][nxt] * float(np.sum(grads[r_i, 0:2]))) + set_gain
-                        roi = gain / max(1.0, cost)
+            # --- C. GOVERNOR GEAR (Best Next Piece per Troop Class, incl. 3pc/6pc Set Lookahead) ---
+            all_6_gv = list(active_gov["infantry"]) + list(active_gov["cavalry"]) + list(active_gov["archer"])
+            s_desc = sorted(all_6_gv, reverse=True)
+            c3, c6 = s_desc[2], s_desc[5]
+            total_army_def_grad = float(np.sum(grads[:, 1]))
+            total_army_atk_grad = float(np.sum(grads[:, 0]))
 
-                        buy_parts = ["Satin", "Gilded Threads"]
-                        if req_v > 0:
-                            buy_parts.append("Artisan's Vision")
+            for r_i, troop in enumerate(troop_list):
+                best_gv = None
+                for p_idx, lvl in enumerate(active_gov[troop]):
+                    if lvl >= len(gov_names) - 1:
+                        continue
+                    nxt = lvl + 1
+                    req_s, req_t, req_v = gov_atlas["satin"][nxt], gov_atlas["threads"][nxt], gov_atlas["vision"][nxt]
+                    cost = (req_s * COST_WEIGHT["satin"]) + (req_t * COST_WEIGHT["thread"]) + (req_v * COST_WEIGHT["vision"])
 
-                        if best_gv is None or roi > best_gv["Raw ROI"]:
-                            best_gv = {
-                                "Category": "👑 Governor Gear",
-                                "Target": f"{troop.capitalize()} Gov Gear (Piece #{p_idx + 1})",
-                                "Next Step": f"{gov_names[lvl]} ➔ {gov_names[nxt]}",
-                                "Buy in Stores": ", ".join(buy_parts),
-                                "Raw ROI": roi
-                            }
-                    if best_gv:
-                        priorities.append(best_gv)
+                    set_gain = 0.0
+                    if lvl == c6:
+                        jump = max(0.0, gov_atlas["set_bonuses"][nxt] - gov_atlas["set_bonuses"][c6])
+                        set_gain += (jump / float(max(1, sum(1 for x in all_6_gv if x == c6)))) * total_army_atk_grad
+                    if lvl == c3:
+                        jump = max(0.0, gov_atlas["set_bonuses"][nxt] - gov_atlas["set_bonuses"][c3])
+                        set_gain += (jump / float(max(1, 3 - sum(1 for x in all_6_gv if x >= nxt)))) * total_army_def_grad
 
-                priorities.sort(key=lambda x: x["Raw ROI"], reverse=True)
-                max_roi = max((p["Raw ROI"] for p in priorities), default=1.0)
-                for rank_i, p in enumerate(priorities, 1):
-                    p["Rank"] = rank_i
-                    p["Priority Score"] = round((p["Raw ROI"] / max(1e-9, max_roi)) * 100.0, 1)
+                    gain = (gov_atlas["deltas"][nxt] * float(np.sum(grads[r_i, 0:2]))) + set_gain
+                    roi = gain / max(1.0, cost)
 
-                st.session_state["simple_prio_results"] = priorities
-                st.session_state["simple_prio_grads"] = grads
-                st.session_state["simple_prio_dump_summary"] = dump_summary
+                    buy_parts = ["Satin", "Gilded Threads"]
+                    if req_v > 0:
+                        buy_parts.append("Artisan's Vision")
+
+                    if best_gv is None or roi > best_gv["Raw ROI"]:
+                        best_gv = {
+                            "Category": "👑 Governor Gear",
+                            "Target": f"{troop.capitalize()} Gov Gear (Piece #{p_idx + 1})",
+                            "Next Step": f"{gov_names[lvl]} ➔ {gov_names[nxt]}",
+                            "Buy in Stores": ", ".join(buy_parts),
+                            "Raw ROI": roi
+                        }
+                if best_gv:
+                    priorities.append(best_gv)
+
+            priorities.sort(key=lambda x: x["Raw ROI"], reverse=True)
+            max_roi = max((p["Raw ROI"] for p in priorities), default=1.0)
+            for rank_i, p in enumerate(priorities, 1):
+                p["Rank"] = rank_i
+                p["Priority Score"] = round((p["Raw ROI"] / max(1e-9, max_roi)) * 100.0, 1)
+
+            p_bar.empty()
+            p_msg.empty()
+
+            st.session_state["simple_prio_results"] = priorities
+            st.session_state["simple_prio_grads"] = grads
+            st.session_state["simple_prio_per_sc_grads"] = per_sc_grads
+            st.session_state["simple_prio_base_sc"] = before_sc_list
+            st.session_state["simple_prio_dump_summary"] = dump_summary
 
         # --- DISPLAY RESULTS ---
         if "simple_prio_results" in st.session_state and st.session_state["simple_prio_results"]:
@@ -2597,10 +2811,14 @@ else:
             if ds is not None:
                 st.success(f"🎒 **Post-Bag-Dump Projection Active** — Simulated **{len(ds['upgrades'])}** piece upgrades across Tabs 3–5 (your real equipped gear is untouched).")
                 dm1, dm2, dm3, dm4 = st.columns(4)
-                dm1.metric("Before Dump Win %", f"{ds['before_win']:.1f}%")
-                dm2.metric("After Dump Win %", f"{ds['after_win']:.1f}%", f"{ds['after_win'] - ds['before_win']:+.1f}% Win Chance")
-                dm3.metric("Your Avg Survivors", f"{ds['after_my']:,.0f}", f"{ds['after_my'] - ds['before_my']:+,.0f} Troops")
-                dm4.metric("Rival Avg Survivors", f"{ds['after_opp']:,.0f}", f"{ds['after_opp'] - ds['before_opp']:+,.0f} Enemy Troops", delta_color="inverse")
+                dm1.metric("Before Weighted Win %", f"{ds['before_win']:.1f}%")
+                dm2.metric("After Weighted Win %", f"{ds['after_win']:.1f}%", f"{ds['after_win'] - ds['before_win']:+.1f}% Win Chance")
+                dm3.metric("Your Weighted Survivors", f"{ds['after_my']:,.0f}", f"{ds['after_my'] - ds['before_my']:+,.0f} Troops")
+                dm4.metric("Rival Weighted Survivors", f"{ds['after_opp']:,.0f}", f"{ds['after_opp'] - ds['before_opp']:+,.0f} Enemy Troops", delta_color="inverse")
+
+                if len(ds["sc_compare"]) > 1:
+                    st.markdown("#### ⚔️ Gauntlet Scenario Impact (Before ➔ After Bag Dump)")
+                    st.dataframe(pd.DataFrame(ds["sc_compare"]), hide_index=True, use_container_width=True)
 
                 with st.expander("📦 Simulated Bag Dump Breakdown (Upgrades, Stat Deltas & Stranded Reserves)", expanded=False):
                     st.markdown("**Net Combat Stat Gains Added to Your 12 Stats**")
@@ -2628,6 +2846,16 @@ else:
                         mime="application/json",
                         use_container_width=True
                     )
+            elif "simple_prio_base_sc" in st.session_state and len(st.session_state["simple_prio_base_sc"]) > 1:
+                st.markdown("#### ⚔️ Active Gauntlet Baseline")
+                base_rows = [{
+                    "Scenario": m["Scenario"],
+                    "Weight": m["Weight"],
+                    "Win %": f"{m['win']:.1f}%",
+                    "Your Avg Survivors": f"{m['my_surv']:,.0f}",
+                    "Rival Avg Survivors": f"{m['opp_surv']:,.0f}",
+                } for m in st.session_state["simple_prio_base_sc"]]
+                st.dataframe(pd.DataFrame(base_rows), hide_index=True, use_container_width=True)
 
             st.markdown("### 🏆 Top 3 Priorities" + (" (After Bag Dump)" if ds is not None else " Right Now"))
             top_cols = st.columns(3)
@@ -2652,13 +2880,29 @@ else:
                 use_container_width=True
             )
 
-            with st.expander("📊 Breakdown: Which Stats Your Army Needs Most", expanded=False):
+            with st.expander("📊 Breakdown: Which Stats Your Army Needs Most (Normalized, Mean = 100)", expanded=False):
+                st.markdown("**Blended Gauntlet Stat Weights**")
                 g_df = pd.DataFrame(
                     st.session_state["simple_prio_grads"],
                     index=["Infantry", "Cavalry", "Archers"],
                     columns=["Attack", "Defense", "Lethality", "Health"]
                 )
                 st.dataframe(g_df.style.format("{:,.1f}"), use_container_width=True)
+
+                per_sc = st.session_state.get("simple_prio_per_sc_grads", {})
+                if len(per_sc) > 1:
+                    st.markdown("**Individual Scenario Gradients**")
+                    sc_tabs = st.tabs(list(per_sc.keys()))
+                    for sc_tab, (sc_name, sc_mat) in zip(sc_tabs, per_sc.items()):
+                        with sc_tab:
+                            st.dataframe(
+                                pd.DataFrame(
+                                    sc_mat,
+                                    index=["Infantry", "Cavalry", "Archers"],
+                                    columns=["Attack", "Defense", "Lethality", "Health"]
+                                ).style.format("{:,.1f}"),
+                                use_container_width=True
+                            )
         else:
             st.info("Sync your matchup from **Tab 1 (Battle Sim)**, check your gear levels in Tabs 3–5, then click **Find My Top Purchase Priorities**.")
     # =========================================================================
