@@ -2890,8 +2890,11 @@ else:
                 st.dataframe(g_df.style.format("{:,.1f}"), use_container_width=True)
 
                 per_sc = st.session_state.get("simple_prio_per_sc_grads", {})
-                if len(per_sc) > 1:
-                    st.markdown("**Individual Scenario Gradients**")
+                sc_compare = ds.get("sc_compare", [])
+                if len(sc_compare) > 1:
+                    st.markdown("#### ⚔️ Gauntlet Scenario Impact (Before ➔ After Bag Dump)")
+                    st.dataframe(pd.DataFrame(sc_compare), hide_index=True, use_container_width=True)
+
                     sc_tabs = st.tabs(list(per_sc.keys()))
                     for sc_tab, (sc_name, sc_mat) in zip(sc_tabs, per_sc.items()):
                         with sc_tab:
