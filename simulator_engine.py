@@ -365,14 +365,14 @@ class SideCombatState:
         self.enemy_att_mult = 1.0
         self.class_reduct = np.ones(3)        # Per-class incoming damage reduction (for Alcar's shield)
 
-    def register_skills_from_hero(self, hero_dict):
+    def register_skills_from_hero(self, hero_dict, skill_scale=1.0):
         if not hero_dict: return
         for s_key in ['skill1', 'skill2', 'skill3']:
             sk = hero_dict.get(s_key)
             if not sk: continue
             if isinstance(sk, list):
-                for sub in sk: self._parse_single_skill(sub)
-            else: self._parse_single_skill(sk)
+                for sub in sk: self._parse_single_skill(sub, skill_scale)
+            else: self._parse_single_skill(sk, skill_scale)
 
     def register_joiner_skill(self, hero_dict):
         if not hero_dict or 'skill1' not in hero_dict: return
@@ -381,9 +381,9 @@ class SideCombatState:
             for sub in sk: self._parse_single_skill(sub)
         else: self._parse_single_skill(sk)
 
-    def _parse_single_skill(self, skill):
+    def _parse_single_skill(self, skill, skill_scale=1.0):
         stype = skill.get('type')
-        val = skill.get('val', 0.0)
+        val = skill.get('val', 0.0) * skill_scale
 
         if stype in ['dodge', 'dodge_chance']:
             self.dodge = 1.0 - ((1.0 - self.dodge) * (1.0 - val))
@@ -392,7 +392,7 @@ class SideCombatState:
         elif stype == 'class_atk_buff':
             self.class_atk_mod[skill.get('target_class', 2)] += val
         elif stype == 'class_dmg_buff':
-            self.class_dmg_up += np.array(skill.get('buffs', [0.0, 0.0, 0.0]))
+            self.class_dmg_up += np.array(skill.get('buffs', [0.0, 0.0, 0.0])) * skill_scale
         elif stype == 'enemy_taken_up':
             self.base_enemy_taken_up += val
         elif stype == 'dmg_reduction':
@@ -404,10 +404,13 @@ class SideCombatState:
             if stat_idx is not None:
                 self.special_stats[stat_idx] += val
         elif stype in ['proc', 'periodic_proc', 'timed_shield']:
-            self.procs.append(skill)
+            scaled_proc = dict(skill)
+            scaled_proc['val'] = val
+            self.procs.append(scaled_proc)
         elif stype == 'class_dmg_reduct':
             for t in skill.get('targets', [0, 1, 2]):
                 self.base_class_reduct[t] *= max(0.0, 1.0 - val)
+
 
     def roll_round_procs(self, round_idx, alive_classes=3, alive_set=None):
         round_dmg_bonus = self.base_dmg_up          # <-- Now additive delta (0.0 base)
