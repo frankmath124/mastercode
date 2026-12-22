@@ -37,8 +37,86 @@ def get_base_stats(troop_type, tier, tg_level):
 
     return vec
 
+STAR_TIER_FRACTIONS = [0.0, 0.14, 0.28, 0.46, 0.69, 1.00]
+
+def get_star_fraction(stars, sub_tier=0):
+    """Maps (stars 0..5, sub_tier 0..5) to fraction of 5★ Expedition Atk/Def %."""
+    s = max(0, min(5, int(stars)))
+    sub = max(0, min(5, int(sub_tier)))
+    if s >= 5:
+        return 1.0
+    return STAR_TIER_FRACTIONS[s] + (STAR_TIER_FRACTIONS[s + 1] - STAR_TIER_FRACTIONS[s]) * (sub / 6.0)
+
+def get_active_widget_skill_val(widget_lvl, max_val=0.15):
+    """Scales active Rally/Garrison widget skill by even widget levels (0..10)."""
+    lvl = max(0, min(10, int(widget_lvl)))
+    scale_map = {
+        0: 0.0, 1: 0.0,
+        2: 5.0 / 15.0, 3: 5.0 / 15.0,
+        4: 7.5 / 15.0, 5: 7.5 / 15.0,
+        6: 10.0 / 15.0, 7: 10.0 / 15.0,
+        8: 12.5 / 15.0, 9: 12.5 / 15.0,
+        10: 1.0
+    }
+    return float(max_val) * scale_map[lvl]
+
+def get_hero_card_bonuses(hero_name, stars=5, sub_tier=0, widget_lvl=0, hero_db=None):
+    """Returns (troop_class_idx, exp_atk_def_pct, widget_hp_leth_pct) for a hero."""
+    if not hero_name or hero_name == "None":
+        return None, 0.0, 0.0
+    db = hero_db if hero_db is not None else load_hero_db()
+    h = db.get(hero_name)
+    if not h:
+        return None, 0.0, 0.0
+    t_cls = h.get("troop_class")
+    exp_pct = h.get("max_exp_pct", 0.0) * get_star_fraction(stars, sub_tier)
+    w_lvl = max(0, min(10, int(widget_lvl)))
+    wid_pct = (h.get("max_widget_pct", 0.0) * (w_lvl / 10.0)) if h.get("widget", {}).get("has_widget", False) else 0.0
+    return t_cls, exp_pct, wid_pct
+
+def swap_lead_heroes_stats(
+    base_stats_mat, base_leads, base_stars, base_widgets,
+    new_leads, new_stars, new_widgets, hero_db=None, stats_include_baseline=True
+):
+    """
+    Adjusts a 3x4 stat matrix ([Atk, Def, Leth, HP] x [Inf, Cav, Arc]) when swapping lead heroes.
+    - If stats_include_baseline=True (stats came from a battle report): subtracts baseline heroes & widget passives, then adds new ones.
+    - If stats_include_baseline=False (naked stats): adds new heroes & widget passives only.
+    """
+    db = hero_db if hero_db is not None else load_hero_db()
+    mat = np.array(base_stats_mat, dtype=float).copy()
+
+    def _unpack_star(val):
+        if isinstance(val, (tuple, list)):
+            return int(val[0]), int(val[1]) if len(val) > 1 else 0
+        return int(val), 0
+
+    if stats_include_baseline:
+        for i, h_name in enumerate(base_leads[:3]):
+            st_val, sub_val = _unpack_star(base_stars[i]) if i < len(base_stars) else (5, 0)
+            w_val = base_widgets[i] if i < len(base_widgets) else 0
+            t_cls, exp_pct, wid_pct = get_hero_card_bonuses(h_name, st_val, sub_val, w_val, db)
+            if t_cls is not None:
+                mat[t_cls, 0] -= exp_pct
+                mat[t_cls, 1] -= exp_pct
+                mat[t_cls, 2] -= wid_pct
+                mat[t_cls, 3] -= wid_pct
+
+    for i, h_name in enumerate(new_leads[:3]):
+        st_val, sub_val = _unpack_star(new_stars[i]) if i < len(new_stars) else (5, 0)
+        w_val = new_widgets[i] if i < len(new_widgets) else 0
+        t_cls, exp_pct, wid_pct = get_hero_card_bonuses(h_name, st_val, sub_val, w_val, db)
+        if t_cls is not None:
+            mat[t_cls, 0] += exp_pct
+            mat[t_cls, 1] += exp_pct
+            mat[t_cls, 2] += wid_pct
+            mat[t_cls, 3] += wid_pct
+
+    return np.maximum(0.0, mat)
+
+
 class TroopSide:
-    def __init__(self, troops, stats, leader_heroes, supporter_heroes, tier=10, tg_level=5, widget_levels=None):
+    def __init__(self, troops, stats, leader_heroes, supporter_heroes, tier=10, tg_level=5, widget_levels=None, stats_include_widgets=False):
         self.troops = np.array(troops, dtype=float)
         self.bonus_stats_percentage = np.array(stats, dtype=float)
         self.leader_heroes = leader_heroes
@@ -46,7 +124,7 @@ class TroopSide:
         self.tier = tier
         self.tg_level = tg_level
         self.widget_levels = widget_levels if widget_levels else [0] * 7
-        self.widget_bonus = self.calculate_widget_bonus()
+        self.stats_include_widgets = stats_include_widgets
 
         types = ['infantry', 'cavalry', 'archers']
         self.true_base_stats = np.zeros((3, 4))
@@ -54,19 +132,16 @@ class TroopSide:
             self.true_base_stats[i] = get_base_stats(t_type, self.tier, self.tg_level)
 
         ui_pct = np.copy(self.bonus_stats_percentage)
-        if self.widget_bonus > 0:
-            ui_pct[:, 0] += self.widget_bonus
-            ui_pct[:, 1] += self.widget_bonus
+        if not self.stats_include_widgets:
+            db = load_hero_db()
+            for idx, h_name in enumerate(self.leader_heroes[:3]):
+                w_lvl = self.widget_levels[idx] if idx < len(self.widget_levels) else 0
+                t_cls, _, wid_pct = get_hero_card_bonuses(h_name, 5, 0, w_lvl, db)
+                if t_cls is not None and wid_pct > 0:
+                    ui_pct[t_cls, 2] += wid_pct
+                    ui_pct[t_cls, 3] += wid_pct
 
         self.ui_multipliers = 1.0 + (ui_pct / 100.0)
-
-    def calculate_widget_bonus(self):
-        total_bonus = 0.0
-        for level in self.widget_levels:
-            if level > 0:
-                even_level = (level // 2) * 2
-                total_bonus += 2.5 + (even_level / 2) * 2.5
-        return total_bonus
 
     @property
     def stats(self):
@@ -76,30 +151,36 @@ class TroopSide:
         return copy.deepcopy(self)
 
 # =========================================================================
-# --- HERO DATABASE (INCLUDING SOPHIE, TRITON, YANG) ---
+# --- HERO DATABASE (WITH TROOP CLASS, 5★ EXP %, AND +10 WIDGET PASSIVE %) ---
+# troop_class: 0 = Infantry, 1 = Cavalry, 2 = Archer
+# =========================================================================
 def load_hero_db():
     db = {}
 
     # --- GEN 1 ---
     db['Amadeus'] = {
+        'troop_class': 0, 'max_exp_pct': 260.21, 'max_widget_pct': 62.50,
         'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25},
         'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
         'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'atk', 'val': 0.15}
     }
     db['Helga'] = {
+        'troop_class': 0, 'max_exp_pct': 200.16, 'max_widget_pct': 50.00,
         'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
         'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
         'skill3': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25},
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
     }
     db['Saul'] = {
+        'troop_class': 2, 'max_exp_pct': 200.16, 'max_widget_pct': 50.00,
         'skill1': [{'type': 'special_stat', 'stat': 'def', 'val': 0.10}, {'type': 'special_stat', 'stat': 'hp', 'val': 0.15}],
-        'skill2': {'type': 'none'},  # Construction speed/cost (non-combat)
+        'skill2': {'type': 'none'},
         'skill3': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}
     }
     db['Jabel'] = {
+        'troop_class': 1, 'max_exp_pct': 200.16, 'max_widget_pct': 50.00,
         'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
         'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50},
         'skill3': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25},
@@ -108,18 +189,21 @@ def load_hero_db():
 
     # --- GEN 2 ---
     db['Zoe'] = {
+        'troop_class': 0, 'max_exp_pct': 240.19, 'max_widget_pct': 59.50,
         'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40, 'duration': 3, 'unique_id': 'zoe_sunder'},
         'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
         'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'zoe_amp'},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}
     }
     db['Marlin'] = {
+        'troop_class': 2, 'max_exp_pct': 240.19, 'max_widget_pct': 59.50,
         'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},
         'skill2': {'type': 'proc', 'chance': 0.20, 'effect': 'enemy_leth_down', 'val': 0.50, 'duration': 2, 'per_troop_type': True, 'unique_id': 'marlin_rumhead'},
         'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50},
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
     }
     db['Hilde'] = {
+        'troop_class': 1, 'max_exp_pct': 240.19, 'max_widget_pct': 59.50,
         'skill1': [{'type': 'special_stat', 'stat': 'atk', 'val': 0.15}, {'type': 'special_stat', 'stat': 'def', 'val': 0.10}],
         'skill2': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 1.00},
         'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
@@ -128,18 +212,21 @@ def load_hero_db():
 
     # --- GEN 3 ---
     db['Petra'] = {
+        'troop_class': 1, 'max_exp_pct': 290.23, 'max_widget_pct': 71.50,
         'skill1': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'petra_curse'},
         'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50},
         'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'atk', 'val': 0.15}
     }
     db['Eric'] = {
-        'skill1': {'type': 'enemy_dmg_down', 'val': 0.20},  # -20% Enemy Squad Attack
+        'troop_class': 0, 'max_exp_pct': 290.23, 'max_widget_pct': 71.50,
+        'skill1': {'type': 'enemy_dmg_down', 'val': 0.20},
         'skill2': {'type': 'dmg_reduction', 'val': 0.20},
         'skill3': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}
     }
     db['Jaegar'] = {
+        'troop_class': 2, 'max_exp_pct': 290.23, 'max_widget_pct': 71.50,
         'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40, 'duration': 3, 'unique_id': 'jaeger_tempest'},
         'skill2': {'type': 'proc', 'chance': 0.20, 'effect': 'enemy_leth_down', 'val': 0.50, 'duration': 2, 'per_troop_type': True, 'unique_id': 'jaeger_resistance'},
         'skill3': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},
@@ -148,18 +235,21 @@ def load_hero_db():
 
     # --- GEN 4 ---
     db['Alcar'] = {
+        'troop_class': 0, 'max_exp_pct': 370.30, 'max_widget_pct': 91.50,
         'skill1': {'type': 'timed_shield', 'interval': 5, 'duration': 2, 'val': 0.70, 'targets': [0, 2], 'unique_id': 'alcar_shield'},
         'skill2': {'type': 'class_dmg_buff', 'buffs': [1.00, 0.10, 0.10]},
         'skill3': [{'type': 'class_dmg_buff', 'buffs': [0.60, 0.0, 0.0]}, {'type': 'enemy_taken_up', 'val': 0.25}],
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}
     }
     db['Rosa'] = {
+        'troop_class': 2, 'max_exp_pct': 370.30, 'max_widget_pct': 91.50,
         'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},
         'skill2': {'type': 'dmg_reduction', 'val': 0.20},
         'skill3': {'type': 'class_atk_buff', 'target_class': 2, 'val': 0.30},
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
     }
     db['Margot'] = {
+        'troop_class': 1, 'max_exp_pct': 370.30, 'max_widget_pct': 91.50,
         'skill1': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
         'skill2': {'type': 'dodge_chance', 'val': 0.20},
         'skill3': {'type': 'proc', 'chance': 0.25, 'target_class': 1, 'effect': 'double_strike', 'val': 2.00},
@@ -168,12 +258,14 @@ def load_hero_db():
 
     # --- GEN 5 ---
     db['Long Fei'] = {
+        'troop_class': 0, 'max_exp_pct': 444.36, 'max_widget_pct': 109.50,
         'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
         'skill2': {'type': 'special_stat', 'stat': 'def', 'val': 0.25},
         'skill3': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 1.00},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}
     }
     db['Vivian'] = {
+        'troop_class': 2, 'max_exp_pct': 444.36, 'max_widget_pct': 109.50,
         'skill1': {'type': 'enemy_taken_up', 'val': 0.25},
         'skill2': [
             {'type': 'periodic_proc', 'interval': 4, 'effect': 'dmg', 'val': 1.00},
@@ -183,6 +275,7 @@ def load_hero_db():
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}
     }
     db['Thrud'] = {
+        'troop_class': 1, 'max_exp_pct': 444.36, 'max_widget_pct': 109.50,
         'skill1': [
             {'type': 'class_dmg_reduct', 'targets': [0, 2], 'val': 0.15},
             {'type': 'class_dmg_buff', 'buffs': [0.15, 0.0, 0.15]}
@@ -197,18 +290,21 @@ def load_hero_db():
 
     # --- GEN 6 ---
     db['Sophie'] = {
+        'troop_class': 1, 'max_exp_pct': 540.43, 'max_widget_pct': 133.50,
         'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
         'skill2': {'type': 'periodic_proc', 'interval': 2, 'target_class': 1, 'effect': 'dmg', 'val': 2.00},
         'skill3': {'type': 'periodic_proc', 'interval': 2, 'effect': 'enemy_taken_up', 'val': 0.75},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'lethality', 'val': 0.15}
     }
     db['Triton'] = {
+        'troop_class': 0, 'max_exp_pct': 540.43, 'max_widget_pct': 133.50,
         'skill1': {'type': 'special_stat', 'stat': 'def', 'val': 0.25},
         'skill2': {'type': 'dmg', 'val': 0.30},
-        'skill3': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},  # +20% Inf HP, +30% Cav/Arc HP
+        'skill3': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}
     }
     db['Yang'] = {
+        'troop_class': 2, 'max_exp_pct': 540.43, 'max_widget_pct': 133.50,
         'skill1': {'type': 'proc', 'chance': 0.35, 'effect': 'dmg', 'val': 1.00},
         'skill2': {'type': 'proc', 'chance': 0.40, 'target_class': 2, 'effect': 'dmg', 'val': 1.00},
         'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},
@@ -216,15 +312,16 @@ def load_hero_db():
     }
 
     # --- EPIC JOINERS ---
-    db['Gordon']  = {'skill1': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},   'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Fahd']    = {'skill1': {'type': 'enemy_dmg_dwn', 'val': 0.20},                'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Chenko']  = {'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Yaenwoo'] = {'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Howard']  = {'skill1': {'type': 'dmg_reduction', 'val': 0.20},                'skill2': {'type': 'dmg_reduction', 'val': 0.20}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Amane']   = {'skill1': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},  'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Quinn']   = {'skill1': {'type': 'enemy_dmg_dwn', 'val': 0.20},                'skill2': {'type': 'dmg', 'val': 0.50}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Gordon']  = {'troop_class': 1, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},   'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Fahd']    = {'troop_class': 1, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'enemy_dmg_down', 'val': 0.20},               'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Chenko']  = {'troop_class': 1, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Yaenwoo'] = {'troop_class': 2, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Howard']  = {'troop_class': 0, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'dmg_reduction', 'val': 0.20},                'skill2': {'type': 'dmg_reduction', 'val': 0.20}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Amane']   = {'troop_class': 2, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},  'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Quinn']   = {'troop_class': 2, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'enemy_dmg_down', 'val': 0.20},               'skill2': {'type': 'dmg', 'val': 0.50}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
 
     return db
+
 
 class SideCombatState:
     def __init__(self):
@@ -417,17 +514,20 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
 
     def apply_widgets_and_specials(side, state, scenario_name):
         w_buckets = np.zeros(4)  # [atk, def, leth, hp]
-        for h_name in side.leader_heroes:
+        for idx, h_name in enumerate(side.leader_heroes):
             if h_name in hero_db:
                 state.register_skills_from_hero(hero_db[h_name])
                 w = hero_db[h_name].get('widget', {})
-                if w.get('has_widget') and w.get('scenario') == scenario_name:
-                    wt, wv = w['type'], w['val']
-                    if wt == 'atk': w_buckets[0] += wv
-                    elif wt in ['def', 'defense']: w_buckets[1] += wv
-                    elif wt in ['leth', 'lethality']: w_buckets[2] += wv
-                    elif wt in ['hp', 'health']: w_buckets[3] += wv
-                    elif wt == 'dodge': state.dodge = 1.0 - ((1.0 - state.dodge) * (1.0 - wv))
+                w_lvl = side.widget_levels[idx] if idx < len(side.widget_levels) else 0
+                if w.get('has_widget') and w.get('scenario') == scenario_name and w_lvl > 0:
+                    wt = w['type']
+                    wv = get_active_widget_skill_val(w_lvl, w.get('val', 0.15))
+                    if wv > 0:
+                        if wt == 'atk': w_buckets[0] += wv
+                        elif wt in ['def', 'defense']: w_buckets[1] += wv
+                        elif wt in ['leth', 'lethality']: w_buckets[2] += wv
+                        elif wt in ['hp', 'health']: w_buckets[3] += wv
+                        elif wt == 'dodge': state.dodge = 1.0 - ((1.0 - state.dodge) * (1.0 - wv))
 
         for h_name in side.supporter_heroes[:4]:
             if h_name in hero_db:
@@ -439,6 +539,7 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                 side.ui_multipliers[:, col] *= (1.0 + w_buckets[col])
             if state.special_stats[col] > 0:
                 side.ui_multipliers[:, col] *= (1.0 + state.special_stats[col])
+
 
     for wave_data in rally_waves:
         attacker = wave_data.clone()

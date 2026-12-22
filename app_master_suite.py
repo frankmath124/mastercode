@@ -10,7 +10,7 @@ import easyocr
 import gc
 import threading
 from PIL import Image
-from simulator_engine import kingshot_multirally_sim2, TroopSide, load_hero_db
+from simulator_engine import kingshot_multirally_sim2, TroopSide, load_hero_db, get_hero_card_bonuses, swap_lead_heroes_stats
 
 # Establish a global threading lock for the OCR engine
 if "ocr_lock" not in st.session_state:
@@ -264,6 +264,7 @@ HERO_GEAR_SLOTS = [
 def export_inventory_to_json():
     """Saves all Hero Gear, Charms, Governor Gear, and upgrade materials into one JSON file."""
     inv = {
+        "hero_roster": st.session_state.get("hero_roster", {}),
         "hero_gear_slots": {},
         "hero_gear_materials": {
             "g_xp_green": int(st.session_state.get("g_xp_green", 50)),
@@ -330,6 +331,10 @@ def import_inventory_from_json(json_str):
 
         for k, v in inv.get("gov_gear_materials", {}).items():
             st.session_state[k] = int(v)
+
+        if "hero_roster" in inv and isinstance(inv["hero_roster"], dict):
+            st.session_state["hero_roster"] = inv["hero_roster"]
+
         return True
     except Exception:
         return False
@@ -402,6 +407,11 @@ def sync_battle_to_upgrades_cb(role_mode, g_troops, w1_troops):
             st.session_state[f"g_{side_key}_j{idx_j+1}"] = src["joiners"][idx_j]
         for s_code, s_val in src["stats"].items():
             st.session_state[f"g_{side_key}_{s_code}"] = s_val
+
+    w1_rep = bool(st.session_state.get("s_w1_from_report", True))
+    g_rep = bool(st.session_state.get("s_g_from_report", True))
+    st.session_state["g_my_from_report"] = w1_rep if role_mode == "Rally Attacker" else g_rep
+    st.session_state["g_opp_from_report"] = g_rep if role_mode == "Rally Attacker" else w1_rep
 
     st.session_state["sync_notice"] = (
         f"✅ Synced Battle Sim ➔ Hero Gear, Charms & Gov Gear tabs "
@@ -575,6 +585,54 @@ else:
     with tab_sim:
         st.header("⚔️ Multi-Rally Simulator & Tactical Optimizer")
 
+                # --- MY HERO ROSTER (STARS + SUB-TIER + WIDGET LVL, SAVED IN MASTER INVENTORY) ---
+        mythic_leads = [h for h in sorted(hero_db.keys()) if hero_db[h].get("widget", {}).get("has_widget", False)]
+        if "hero_roster" not in st.session_state:
+            st.session_state["hero_roster"] = {h: {"stars": 5, "sub": 0, "widget": 10} for h in mythic_leads}
+
+        def get_roster_hero(h_name, fallback_w=10):
+            rec = st.session_state["hero_roster"].get(h_name, {"stars": 5, "sub": 0, "widget": fallback_w})
+            return (int(rec.get("stars", 5)), int(rec.get("sub", 0))), int(rec.get("widget", fallback_w))
+
+        with st.expander("🦸 My Hero Roster (Stars & Widget Levels — Saved in Master Inventory)", expanded=False):
+            st.caption("Set your owned Mythic heroes' Star Level, Sub-Tier (0–5 segments), and Widget Level (0–10). Used for Lead Hero Sweeps in Tab 1 and Role Swaps in Tab 2.")
+            cls_lbl = {0: "Infantry", 1: "Cavalry", 2: "Archer"}
+            roster_rows = []
+            for h in mythic_leads:
+                rec = st.session_state["hero_roster"].get(h, {"stars": 5, "sub": 0, "widget": 10})
+                _, exp_p, wid_p = get_hero_card_bonuses(h, rec["stars"], rec["sub"], rec["widget"], hero_db)
+                roster_rows.append({
+                    "Hero": h,
+                    "Class": cls_lbl[hero_db[h]["troop_class"]],
+                    "Role": hero_db[h]["widget"]["scenario"].capitalize(),
+                    "Stars": int(rec["stars"]),
+                    "Sub-Tier (0-5)": int(rec["sub"]),
+                    "Widget": int(rec["widget"]),
+                    "Exp Atk/Def %": round(exp_p, 1),
+                    "Widget HP/Leth %": round(wid_p, 1),
+                })
+            edited_roster = st.data_editor(
+                pd.DataFrame(roster_rows),
+                column_config={
+                    "Hero": st.column_config.TextColumn(disabled=True),
+                    "Class": st.column_config.TextColumn(disabled=True),
+                    "Role": st.column_config.TextColumn(disabled=True),
+                    "Stars": st.column_config.NumberColumn(min_value=0, max_value=5, step=1),
+                    "Sub-Tier (0-5)": st.column_config.NumberColumn(min_value=0, max_value=5, step=1),
+                    "Widget": st.column_config.NumberColumn(min_value=0, max_value=10, step=1),
+                    "Exp Atk/Def %": st.column_config.NumberColumn(disabled=True, format="%.1f%%"),
+                    "Widget HP/Leth %": st.column_config.NumberColumn(disabled=True, format="%.1f%%"),
+                },
+                hide_index=True, use_container_width=True, key="hero_roster_editor"
+            )
+            for _, row in edited_roster.iterrows():
+                st.session_state["hero_roster"][row["Hero"]] = {
+                    "stars": int(row["Stars"]),
+                    "sub": int(row["Sub-Tier (0-5)"]),
+                    "widget": int(row["Widget"]),
+                }
+
+
         # --- TOP OPTIMIZATION MODE SELECTOR ---
         opt_col1, opt_col2 = st.columns([2, 1])
         with opt_col1:
@@ -584,9 +642,12 @@ else:
                     "None (Baseline Sim Only)",
                     "Garrison: Troop Ratios",
                     "Garrison: Supporter Heroes",
+                    "Garrison: Lead Heroes",
                     "Wave 1: Troop Ratios",
-                    "Wave 1: Supporter Heroes"
+                    "Wave 1: Supporter Heroes",
+                    "Wave 1: Lead Heroes"
                 ],
+
                 key="s_opt_target"
             )
         with opt_col2:
@@ -644,6 +705,18 @@ else:
                 s_g_sup2 = st.selectbox("Supporter 2", hero_list, index=0, key="s_gs2")
                 s_g_sup3 = st.selectbox("Supporter 3", hero_list, index=0, key="s_gs3")
                 s_g_sup4 = st.selectbox("Supporter 4", hero_list, index=0, key="s_gs4")
+                s_g_from_report = st.checkbox(
+                    "Battle report stats already include these Garrison leads & widgets",
+                    value=True, key="s_g_from_report",
+                    help="Prevents double-counting widget passives and enables exact stat subtraction/addition when testing other lead heroes."
+                )
+                if sim_opt_target == "Garrison: Lead Heroes":
+                    st.markdown("**Garrison Lead Hero Search Pools**")
+                    s_g_lead_inf_pool = st.multiselect("Infantry Leads", [h for h in infantry_heroes if h != "None"], default=[h for h in ["Alcar", "Long Fei", "Zoe", "Eric", "Triton"] if h in infantry_heroes], key="s_gl_inf_pool")
+                    s_g_lead_cav_pool = st.multiselect("Cavalry Leads", [h for h in cavalry_heroes if h != "None"], default=[h for h in ["Margot", "Hilde", "Petra", "Sophie", "Thrud"] if h in cavalry_heroes], key="s_gl_cav_pool")
+                    s_g_lead_arc_pool = st.multiselect("Archer Leads", [h for h in archer_heroes if h != "None"], default=[h for h in ["Vivian", "Rosa", "Marlin", "Jaegar", "Yang"] if h in archer_heroes], key="s_gl_arc_pool")
+                    st.caption(f"Search space: **{len(s_g_lead_inf_pool) * len(s_g_lead_cav_pool) * len(s_g_lead_arc_pool)} lead trios** (uses Stars & Widgets from your Hero Roster).")
+
 
                 # In sim_side (Garrison):
                 if sim_opt_target == "Garrison: Supporter Heroes":
@@ -746,6 +819,19 @@ else:
                         sa_s3 = sc1.selectbox("Supporter 3", hero_list, index=0, key=f"s_ws3_{i}")
                         sa_s4 = sc2.selectbox("Supporter 4", hero_list, index=0, key=f"s_ws4_{i}")
 
+                        if i == 0:
+                            s_w1_from_report = st.checkbox(
+                                "Battle report stats already include these Wave 1 leads & widgets",
+                                value=True, key="s_w1_from_report"
+                            )
+                            if sim_opt_target == "Wave 1: Lead Heroes":
+                                st.markdown("**Wave 1 Lead Hero Search Pools**")
+                                s_w1_lead_inf_pool = st.multiselect("Infantry Leads", [h for h in infantry_heroes if h != "None"], default=[h for h in ["Amadeus", "Alcar", "Zoe", "Long Fei", "Triton"] if h in infantry_heroes], key="s_wl_inf_pool")
+                                s_w1_lead_cav_pool = st.multiselect("Cavalry Leads", [h for h in cavalry_heroes if h != "None"], default=[h for h in ["Petra", "Thrud", "Margot", "Sophie", "Hilde"] if h in cavalry_heroes], key="s_wl_cav_pool")
+                                s_w1_lead_arc_pool = st.multiselect("Archer Leads", [h for h in archer_heroes if h != "None"], default=[h for h in ["Rosa", "Marlin", "Yang", "Vivian", "Jaegar"] if h in archer_heroes], key="s_wl_arc_pool")
+                                st.caption(f"Search space: **{len(s_w1_lead_inf_pool) * len(s_w1_lead_cav_pool) * len(s_w1_lead_arc_pool)} lead trios** (uses Stars & Widgets from your Hero Roster).")
+
+
                         # In sim_main (Wave 1, i == 0):
                         if sim_opt_target == "Wave 1: Supporter Heroes" and i == 0:
                             pool_choices = [h for h in hero_list if h != "None"]
@@ -815,14 +901,19 @@ else:
                 s_g_widgets = [s_g_wid1, s_g_wid2, s_g_wid3, 0, 0, 0, 0]
                 s_g_sups = [s_g_sup1, s_g_sup2, s_g_sup3, s_g_sup4]
 
-                def build_waves(w1_troops_ov=None, w1_sups_ov=None):
+                def build_waves(w1_troops_ov=None, w1_sups_ov=None, w1_leads_ov=None, w1_wids_ov=None, w1_stats_ov=None, w1_inc_wid=None):
                     waves = []
                     for idx_w in range(s_num_waves):
                         wd = s_wave_configs[idx_w]
                         t_tr = w1_troops_ov if (idx_w == 0 and w1_troops_ov is not None) else wd["troops"]
                         t_sp = w1_sups_ov if (idx_w == 0 and w1_sups_ov is not None) else wd["supporters"]
-                        waves.append(TroopSide(t_tr, np.array(wd["stats"]), wd["leaders"], t_sp, wd["tier"], wd["tg"], wd["widgets"]))
+                        t_ld = w1_leads_ov if (idx_w == 0 and w1_leads_ov is not None) else wd["leaders"]
+                        t_wd = w1_wids_ov if (idx_w == 0 and w1_wids_ov is not None) else wd["widgets"]
+                        t_st = w1_stats_ov if (idx_w == 0 and w1_stats_ov is not None) else np.array(wd["stats"], dtype=float)
+                        inc_w = (w1_inc_wid if w1_inc_wid is not None else bool(st.session_state.get("s_w1_from_report", True))) if idx_w == 0 else True
+                        waves.append(TroopSide(t_tr, t_st, t_ld, t_sp, wd["tier"], wd["tg"], t_wd, stats_include_widgets=inc_w))
                     return waves
+
                 
                 def run_waves_sim(w_list, g_obj):
                     """Runs all waves inside a single MC iteration, optionally refilling surviving garrison between waves."""
@@ -862,7 +953,8 @@ else:
                 # PART A: BASELINE SIMULATION (ALWAYS RUNS FIRST)
                 # =============================================================
                 with st.spinner("Running Baseline Multi-Rally Simulation..."):
-                    garrison_setup = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets)
+                
+                    garrison_setup = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets,stats_include_widgets=bool(st.session_state.get("s_g_from_report", True)))
                     rally_waves_input = build_waves()
 
                     g_surv_total = 0.0
@@ -1061,6 +1153,64 @@ else:
                                     })
                             prog.empty()
                             stat_msg.empty()
+                        elif sim_opt_target == "Garrison: Lead Heroes":
+                            inf_p = st.session_state.get("s_gl_inf_pool") or [s_g_lead1]
+                            cav_p = st.session_state.get("s_gl_cav_pool") or [s_g_lead2]
+                            arc_p = st.session_state.get("s_gl_arc_pool") or [s_g_lead3]
+                            base_leads = [s_g_lead1, s_g_lead2, s_g_lead3]
+                            base_stars = [get_roster_hero(h, w)[0] for h, w in zip(base_leads, [s_g_wid1, s_g_wid2, s_g_wid3])]
+                            base_wids = [s_g_wid1, s_g_wid2, s_g_wid3]
+                            g_rep_flag = bool(st.session_state.get("s_g_from_report", True))
+                            w_set = build_waves()
+
+                            for trio in itertools.product(inf_p, cav_p, arc_p):
+                                n_stars, n_wids = [], []
+                                for h in trio:
+                                    st_tup, w_lvl = get_roster_hero(h, 10)
+                                    n_stars.append(st_tup)
+                                    n_wids.append(w_lvl)
+                                adj_stats = swap_lead_heroes_stats(
+                                    s_g_combat_stats, base_leads, base_stars, base_wids,
+                                    list(trio), n_stars, n_wids, hero_db, stats_include_baseline=g_rep_flag
+                                )
+                                g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], adj_stats, list(trio), s_g_sups, s_g_tier, s_g_tg, n_wids + [0, 0, 0, 0], stats_include_widgets=True)
+                                ag, aa, gw = eval_pair(w_set, g_set)
+                                lbl = " / ".join(f"{h} ({st_t[0]}★ W{wl})" for h, st_t, wl in zip(trio, n_stars, n_wids))
+                                results_grid.append({
+                                    "Configuration": lbl, "combo": list(trio),
+                                    "Avg Survivors": ag, "Attacker Retained": aa, "Win Rate": gw,
+                                    "Rate": (ag / max(1, s_g_total_troops)) * 100.0
+                                })
+
+                        elif sim_opt_target == "Wave 1: Lead Heroes":
+                            inf_p = st.session_state.get("s_wl_inf_pool") or [s_wave_configs[0]["leaders"][0]]
+                            cav_p = st.session_state.get("s_wl_cav_pool") or [s_wave_configs[0]["leaders"][1]]
+                            arc_p = st.session_state.get("s_wl_arc_pool") or [s_wave_configs[0]["leaders"][2]]
+                            base_leads = s_wave_configs[0]["leaders"]
+                            base_wids = s_wave_configs[0]["widgets"][:3]
+                            base_stars = [get_roster_hero(h, w)[0] for h, w in zip(base_leads, base_wids)]
+                            w1_rep_flag = bool(st.session_state.get("s_w1_from_report", True))
+                            g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets, stats_include_widgets=bool(st.session_state.get("s_g_from_report", True)))
+
+                            for trio in itertools.product(inf_p, cav_p, arc_p):
+                                n_stars, n_wids = [], []
+                                for h in trio:
+                                    st_tup, w_lvl = get_roster_hero(h, 10)
+                                    n_stars.append(st_tup)
+                                    n_wids.append(w_lvl)
+                                adj_stats = swap_lead_heroes_stats(
+                                    s_wave_configs[0]["stats"], base_leads, base_stars, base_wids,
+                                    list(trio), n_stars, n_wids, hero_db, stats_include_baseline=w1_rep_flag
+                                )
+                                w_set = build_waves(w1_leads_ov=list(trio), w1_wids_ov=n_wids + [0, 0, 0, 0], w1_stats_ov=adj_stats, w1_inc_wid=True)
+                                ag, aa, gw = eval_pair(w_set, g_set)
+                                lbl = " / ".join(f"{h} ({st_t[0]}★ W{wl})" for h, st_t, wl in zip(trio, n_stars, n_wids))
+                                results_grid.append({
+                                    "Configuration": lbl, "combo": list(trio),
+                                    "Avg Survivors": ag, "Attacker Retained": aa, "Win Rate": gw,
+                                    "Rate": (ag / max(1, s_g_total_troops)) * 100.0
+                                })
+    
 
                         is_garrison_opt = sim_opt_target.startswith("Garrison")
                         is_ratio_opt = sim_opt_target.endswith("Troop Ratios")
@@ -2157,6 +2307,17 @@ else:
 
             with st.expander("⚙️ Gauntlet Preset Tuning (Whale Multiplier & Meta Ratios)", expanded=False):
                 gt1, gt2, gt3 = st.columns(3)
+                st.markdown("**Role-Specific Lead Hero Trios (Uses Stars & Widgets from Hero Roster)**")
+                ga_c1, ga_c2, ga_c3 = st.columns(3)
+                g_atk_h1 = ga_c1.selectbox("Rally Attack Inf", infantry_heroes, index=infantry_heroes.index(my_h1) if my_h1 in infantry_heroes else 0, key="prio_atk_h1")
+                g_atk_h2 = ga_c2.selectbox("Rally Attack Cav", cavalry_heroes, index=cavalry_heroes.index(my_h2) if my_h2 in cavalry_heroes else 0, key="prio_atk_h2")
+                g_atk_h3 = ga_c3.selectbox("Rally Attack Arc", archer_heroes, index=archer_heroes.index(my_h3) if my_h3 in archer_heroes else 0, key="prio_atk_h3")
+
+                gd_c1, gd_c2, gd_c3 = st.columns(3)
+                g_def_h1 = gd_c1.selectbox("Garrison Defense Inf", infantry_heroes, index=infantry_heroes.index(my_h1) if my_h1 in infantry_heroes else 0, key="prio_def_h1")
+                g_def_h2 = gd_c2.selectbox("Garrison Defense Cav", cavalry_heroes, index=cavalry_heroes.index(my_h2) if my_h2 in cavalry_heroes else 0, key="prio_def_h2")
+                g_def_h3 = gd_c3.selectbox("Garrison Defense Arc", archer_heroes, index=archer_heroes.index(my_h3) if my_h3 in archer_heroes else 0, key="prio_def_h3")
+
                 whale_mult = gt1.slider("Whale Opponent Stat Multiplier", 1.05, 1.50, 1.20, step=0.05, key="prio_whale_mult")
                 whale_role_choice = gt2.selectbox(
                     "Whale Scenario Role",
@@ -2172,6 +2333,7 @@ else:
                 )
         else:
             eff_w = [1.0, 0.0, 0.0]
+            g_atk_h1, g_atk_h2, g_atk_h3 = my_h1, my_h2, my_h3, g_def_h1, g_def_h2, g_def_h3 = my_h1, my_h2, my_h3
             whale_mult = 1.20
             whale_role_choice = "Same as Active Tab 1"
             ratio_preset = "50/10/40 Atk · 60/20/20 Def"
@@ -2300,16 +2462,43 @@ else:
                 },
             ]
 
+            base_my_leads = [my_h1, my_h2, my_h3]
+            base_my_wids = [my_w1, my_w2, my_w3]
+            base_my_stars = [get_roster_hero(h, w)[0] for h, w in zip(base_my_leads, base_my_wids)]
+            my_rep_flag = bool(st.session_state.get("g_my_from_report", True))
+            opp_rep_flag = bool(st.session_state.get("g_opp_from_report", True))
+
             def _eval_scenario(sc_cfg, stats_mat, runs_n):
+                is_active_tab1 = sc_cfg["name"].startswith("1.")
+                if is_active_tab1:
+                    use_leads = base_my_leads
+                    use_wids = base_my_wids + [0, 0, 0, 0]
+                    use_stats = stats_mat
+                    inc_w = my_rep_flag
+                else:
+                    use_leads = [g_atk_h1, g_atk_h2, g_atk_h3] if sc_cfg["role"] == "Rally Attacker" else [g_def_h1, g_def_h2, g_def_h3]
+                    n_stars, n_wids = [], []
+                    for h in use_leads:
+                        st_tup, w_lvl = get_roster_hero(h, 10)
+                        n_stars.append(st_tup)
+                        n_wids.append(w_lvl)
+                    use_stats = swap_lead_heroes_stats(
+                        stats_mat, base_my_leads, base_my_stars, base_my_wids,
+                        use_leads, n_stars, n_wids, hero_db, stats_include_baseline=my_rep_flag
+                    )
+                    use_wids = n_wids + [0, 0, 0, 0]
+                    inc_w = True
+
                 my_m = TroopSide(
-                    sc_cfg["my_troops"], stats_mat,
-                    [my_h1, my_h2, my_h3], sc_cfg["my_joiners"],
-                    my_tier, my_tg, [my_w1, my_w2, my_w3, 0, 0, 0, 0]
+                    sc_cfg["my_troops"], use_stats,
+                    use_leads, sc_cfg["my_joiners"],
+                    my_tier, my_tg, use_wids, stats_include_widgets=inc_w
                 )
                 opp_m = TroopSide(
                     sc_cfg["opp_troops"], sc_cfg["opp_stats"],
                     sc_cfg["opp_leads"], sc_cfg["opp_joiners"],
-                    sc_cfg["opp_tier"], sc_cfg["opp_tg"], sc_cfg["opp_widgets"]
+                    sc_cfg["opp_tier"], sc_cfg["opp_tg"], sc_cfg["opp_widgets"],
+                    stats_include_widgets=opp_rep_flag if is_active_tab1 else True
                 )
                 att_s = my_m if sc_cfg["role"] == "Rally Attacker" else opp_m
                 def_s = opp_m if sc_cfg["role"] == "Rally Attacker" else my_m
@@ -2336,6 +2525,7 @@ else:
                 avg_opp = opp_surv_t / float(runs_n)
                 score = (win_p * 500.0) + avg_my - avg_opp
                 return score, win_p, avg_my, avg_opp
+
 
             def _measure_gauntlet_grads(stats_mat, runs_n, prog_bar=None, prog_start=0.0, prog_span=1.0):
                 active_scs = [sc for sc in gauntlet_scenarios if sc["weight"] > 0.0]
