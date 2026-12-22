@@ -215,21 +215,21 @@ def load_hero_db():
 
     # --- GEN 2 ---
     db['Zoe'] = {
-        'troop_class': 0, 'max_exp_pct': 240.19, 'max_widget_pct': 59.50,
+        'troop_class': 0, 'max_exp_pct': 240.19, 'max_widget_pct': 60.0,
         'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40, 'duration': 3, 'unique_id': 'zoe_sunder'},
         'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
         'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'zoe_amp'},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}
     }
     db['Marlin'] = {
-        'troop_class': 2, 'max_exp_pct': 240.19, 'max_widget_pct': 59.50,
+        'troop_class': 2, 'max_exp_pct': 240.19, 'max_widget_pct': 60.0,
         'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},
         'skill2': {'type': 'proc', 'chance': 0.20, 'effect': 'enemy_leth_down', 'val': 0.50, 'duration': 2, 'per_troop_type': True, 'unique_id': 'marlin_rumhead'},
         'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50},
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
     }
     db['Hilde'] = {
-        'troop_class': 1, 'max_exp_pct': 240.19, 'max_widget_pct': 59.50,
+        'troop_class': 1, 'max_exp_pct': 240.19, 'max_widget_pct': +0.0,
         'skill1': [{'type': 'special_stat', 'stat': 'atk', 'val': 0.15}, {'type': 'special_stat', 'stat': 'def', 'val': 0.10}],
         'skill2': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 1.00},
         'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
@@ -261,21 +261,21 @@ def load_hero_db():
 
     # --- GEN 4 ---
     db['Alcar'] = {
-        'troop_class': 0, 'max_exp_pct': 370.30, 'max_widget_pct': 91.50,
+        'troop_class': 0, 'max_exp_pct': 370.30, 'max_widget_pct': 92.50,
         'skill1': {'type': 'timed_shield', 'interval': 5, 'duration': 2, 'val': 0.70, 'targets': [0, 2], 'unique_id': 'alcar_shield'},
         'skill2': {'type': 'class_dmg_buff', 'buffs': [1.00, 0.10, 0.10]},
         'skill3': [{'type': 'class_dmg_buff', 'buffs': [0.60, 0.0, 0.0]}, {'type': 'enemy_taken_up', 'val': 0.25}],
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}
     }
     db['Rosa'] = {
-        'troop_class': 2, 'max_exp_pct': 370.30, 'max_widget_pct': 91.50,
+        'troop_class': 2, 'max_exp_pct': 370.30, 'max_widget_pct': 92.50,
         'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},
-        'skill2': {'type': 'dmg_reduction', 'val': 0.20},
+        'skill2': {'type': 'enemy_dmg_down', 'val': 0.20},
         'skill3': {'type': 'class_atk_buff', 'target_class': 2, 'val': 0.30},
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
     }
     db['Margot'] = {
-        'troop_class': 1, 'max_exp_pct': 370.30, 'max_widget_pct': 91.50,
+        'troop_class': 1, 'max_exp_pct': 370.30, 'max_widget_pct': 92.50,
         'skill1': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
         'skill2': {'type': 'dodge_chance', 'val': 0.20},
         'skill3': {'type': 'proc', 'chance': 0.25, 'target_class': 1, 'effect': 'double_strike', 'val': 2.00},
@@ -471,7 +471,8 @@ class SideCombatState:
                     elif eff == 'dmg_reduction':
                         round_reduct *= max(0.0, 1.0 - val)
                     elif eff in ['enemy_leth_down', 'enemy_atk_down']:
-                        self.enemy_att_mult *= max(0.0, 1.0 - val)
+                        self.enemy_att_mult /= (1.0 + val)
+
                     elif eff == 'timed_shield':
                         for t in proc.get('targets', [0, 1, 2]):
                             self.class_reduct[t] *= max(0.0, 1.0 - val)
@@ -486,7 +487,8 @@ class SideCombatState:
             elif eff == 'dmg_reduction':
                 round_reduct *= max(0.0, 1.0 - val)
             elif eff in ['enemy_leth_down', 'enemy_atk_down']:
-                self.enemy_att_mult *= max(0.0, 1.0 - val)
+                self.enemy_att_mult /= (1.0 + val)
+
             elif eff == 'timed_shield':
                 for t in active.get('targets', [0, 1, 2]):
                     self.class_reduct[t] *= max(0.0, 1.0 - val)
