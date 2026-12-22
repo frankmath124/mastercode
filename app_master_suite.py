@@ -2333,10 +2333,12 @@ else:
                 )
         else:
             eff_w = [1.0, 0.0, 0.0]
-            g_atk_h1, g_atk_h2, g_atk_h3 = my_h1, my_h2, my_h3, g_def_h1, g_def_h2, g_def_h3 = my_h1, my_h2, my_h3
+            g_atk_h1, g_atk_h2, g_atk_h3 = my_h1, my_h2, my_h3
+            g_def_h1, g_def_h2, g_def_h3 = my_h1, my_h2, my_h3
             whale_mult = 1.20
             whale_role_choice = "Same as Active Tab 1"
             ratio_preset = "50/10/40 Atk · 60/20/20 Def"
+
 
         st.markdown("---")
         opt_c1, opt_c2 = st.columns([1.4, 1])
@@ -3080,11 +3082,8 @@ else:
                 st.dataframe(g_df.style.format("{:,.1f}"), use_container_width=True)
 
                 per_sc = st.session_state.get("simple_prio_per_sc_grads", {})
-                sc_compare = ds.get("sc_compare", [])
-                if len(sc_compare) > 1:
-                    st.markdown("#### ⚔️ Gauntlet Scenario Impact (Before ➔ After Bag Dump)")
-                    st.dataframe(pd.DataFrame(sc_compare), hide_index=True, use_container_width=True)
-
+                if len(per_sc) > 1:
+                    st.markdown("**Individual Scenario Gradients**")
                     sc_tabs = st.tabs(list(per_sc.keys()))
                     for sc_tab, (sc_name, sc_mat) in zip(sc_tabs, per_sc.items()):
                         with sc_tab:
@@ -3096,6 +3095,7 @@ else:
                                 ).style.format("{:,.1f}"),
                                 use_container_width=True
                             )
+
         else:
             st.info("Sync your matchup from **Tab 1 (Battle Sim)**, check your gear levels in Tabs 3–5, then click **Find My Top Purchase Priorities**.")
     # =========================================================================
