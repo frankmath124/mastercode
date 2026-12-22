@@ -76,12 +76,12 @@ def get_hero_card_bonuses(hero_name, stars=5, sub_tier=0, widget_lvl=0, hero_db=
 
 def swap_lead_heroes_stats(
     base_stats_mat, base_leads, base_stars, base_widgets,
-    new_leads, new_stars, new_widgets, hero_db=None, stats_include_baseline=True
+    new_leads, new_stars, new_widgets, hero_db=None, stats_include_baseline=True, base_scenario=None
 ):
     """
     Adjusts a 3x4 stat matrix ([Atk, Def, Leth, HP] x [Inf, Cav, Arc]) when swapping lead heroes.
-    - If stats_include_baseline=True (stats came from a battle report): subtracts baseline heroes & widget passives, then adds new ones.
-    - If stats_include_baseline=False (naked stats): adds new heroes & widget passives only.
+    If stats_include_baseline=True and base_scenario ('rally'/'garrison') is provided,
+    strips the baseline active widget multiplier before subtracting card/passive stats.
     """
     db = hero_db if hero_db is not None else load_hero_db()
     mat = np.array(base_stats_mat, dtype=float).copy()
@@ -92,6 +92,25 @@ def swap_lead_heroes_stats(
         return int(val), 0
 
     if stats_include_baseline:
+        # 1. Strip baseline active Rally/Garrison widget multiplier if baked into the report
+        if base_scenario:
+            base_w_buckets = np.zeros(4)
+            for i, h_name in enumerate(base_leads[:3]):
+                if h_name in db:
+                    w = db[h_name].get('widget', {})
+                    w_lvl = base_widgets[i] if i < len(base_widgets) else 0
+                    if w.get('has_widget') and w.get('scenario') == base_scenario and w_lvl > 0:
+                        wt = w['type']
+                        wv = get_active_widget_skill_val(w_lvl, w.get('val', 0.15))
+                        if wt == 'atk': base_w_buckets[0] += wv
+                        elif wt in ['def', 'defense']: base_w_buckets[1] += wv
+                        elif wt in ['leth', 'lethality']: base_w_buckets[2] += wv
+                        elif wt in ['hp', 'health']: base_w_buckets[3] += wv
+            for col in range(4):
+                if base_w_buckets[col] > 0:
+                    mat[:, col] = (((1.0 + mat[:, col] / 100.0) / (1.0 + base_w_buckets[col])) - 1.0) * 100.0
+
+        # 2. Subtract baseline hero card Exp Atk/Def % and passive Widget HP/Leth %
         for i, h_name in enumerate(base_leads[:3]):
             st_val, sub_val = _unpack_star(base_stars[i]) if i < len(base_stars) else (5, 0)
             w_val = base_widgets[i] if i < len(base_widgets) else 0
@@ -102,6 +121,7 @@ def swap_lead_heroes_stats(
                 mat[t_cls, 2] -= wid_pct
                 mat[t_cls, 3] -= wid_pct
 
+    # 3. Add new hero card Exp Atk/Def % and passive Widget HP/Leth %
     for i, h_name in enumerate(new_leads[:3]):
         st_val, sub_val = _unpack_star(new_stars[i]) if i < len(new_stars) else (5, 0)
         w_val = new_widgets[i] if i < len(new_widgets) else 0
@@ -115,8 +135,9 @@ def swap_lead_heroes_stats(
     return np.maximum(0.0, mat)
 
 
+
 class TroopSide:
-    def __init__(self, troops, stats, leader_heroes, supporter_heroes, tier=10, tg_level=5, widget_levels=None, stats_include_widgets=False):
+    def __init__(self, troops, stats, leader_heroes, supporter_heroes, tier=10, tg_level=5, widget_levels=None, stats_include_widgets=False, leader_stars=None, stats_include_active_widgets=None):
         self.troops = np.array(troops, dtype=float)
         self.bonus_stats_percentage = np.array(stats, dtype=float)
         self.leader_heroes = leader_heroes
@@ -125,6 +146,9 @@ class TroopSide:
         self.tg_level = tg_level
         self.widget_levels = widget_levels if widget_levels else [0] * 7
         self.stats_include_widgets = stats_include_widgets
+        self.stats_include_active_widgets = stats_include_widgets if stats_include_active_widgets is None else stats_include_active_widgets
+        self.leader_stars = leader_stars if leader_stars is not None else [5, 5, 5]
+
 
         types = ['infantry', 'cavalry', 'archers']
         self.true_base_stats = np.zeros((3, 4))
@@ -514,20 +538,28 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
 
     def apply_widgets_and_specials(side, state, scenario_name):
         w_buckets = np.zeros(4)  # [atk, def, leth, hp]
+        apply_active_w = not getattr(side, 'stats_include_active_widgets', False)
         for idx, h_name in enumerate(side.leader_heroes):
             if h_name in hero_db:
-                state.register_skills_from_hero(hero_db[h_name])
-                w = hero_db[h_name].get('widget', {})
-                w_lvl = side.widget_levels[idx] if idx < len(side.widget_levels) else 0
-                if w.get('has_widget') and w.get('scenario') == scenario_name and w_lvl > 0:
-                    wt = w['type']
-                    wv = get_active_widget_skill_val(w_lvl, w.get('val', 0.15))
-                    if wv > 0:
-                        if wt == 'atk': w_buckets[0] += wv
-                        elif wt in ['def', 'defense']: w_buckets[1] += wv
-                        elif wt in ['leth', 'lethality']: w_buckets[2] += wv
-                        elif wt in ['hp', 'health']: w_buckets[3] += wv
-                        elif wt == 'dodge': state.dodge = 1.0 - ((1.0 - state.dodge) * (1.0 - wv))
+                s_lvl = side.leader_stars[idx] if (side.leader_stars and idx < len(side.leader_stars)) else 5
+                if isinstance(s_lvl, (tuple, list)):
+                    s_lvl = s_lvl[0]
+                sk_scale = STAR_SKILL_SCALE.get(max(0, min(5, int(s_lvl))), 1.0)
+                state.register_skills_from_hero(hero_db[h_name], skill_scale=sk_scale)
+
+                if apply_active_w:
+                    w = hero_db[h_name].get('widget', {})
+                    w_lvl = side.widget_levels[idx] if idx < len(side.widget_levels) else 0
+                    if w.get('has_widget') and w.get('scenario') == scenario_name and w_lvl > 0:
+                        wt = w['type']
+                        wv = get_active_widget_skill_val(w_lvl, w.get('val', 0.15))
+                        if wv > 0:
+                            if wt == 'atk': w_buckets[0] += wv
+                            elif wt in ['def', 'defense']: w_buckets[1] += wv
+                            elif wt in ['leth', 'lethality']: w_buckets[2] += wv
+                            elif wt in ['hp', 'health']: w_buckets[3] += wv
+                            elif wt == 'dodge': state.dodge = 1.0 - ((1.0 - state.dodge) * (1.0 - wv))
+
 
         for h_name in side.supporter_heroes[:4]:
             if h_name in hero_db:

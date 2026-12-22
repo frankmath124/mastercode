@@ -901,7 +901,7 @@ else:
                 s_g_widgets = [s_g_wid1, s_g_wid2, s_g_wid3, 0, 0, 0, 0]
                 s_g_sups = [s_g_sup1, s_g_sup2, s_g_sup3, s_g_sup4]
 
-                def build_waves(w1_troops_ov=None, w1_sups_ov=None, w1_leads_ov=None, w1_wids_ov=None, w1_stats_ov=None, w1_inc_wid=None):
+                def build_waves(w1_troops_ov=None, w1_sups_ov=None, w1_leads_ov=None, w1_wids_ov=None, w1_stats_ov=None, w1_inc_wid=None, w1_stars_ov=None, w1_inc_act=None):
                     waves = []
                     for idx_w in range(s_num_waves):
                         wd = s_wave_configs[idx_w]
@@ -910,9 +910,12 @@ else:
                         t_ld = w1_leads_ov if (idx_w == 0 and w1_leads_ov is not None) else wd["leaders"]
                         t_wd = w1_wids_ov if (idx_w == 0 and w1_wids_ov is not None) else wd["widgets"]
                         t_st = w1_stats_ov if (idx_w == 0 and w1_stats_ov is not None) else np.array(wd["stats"], dtype=float)
+                        t_sr = w1_stars_ov if (idx_w == 0 and w1_stars_ov is not None) else [get_roster_hero(h, w)[0][0] for h, w in zip(t_ld, t_wd[:3])]
                         inc_w = (w1_inc_wid if w1_inc_wid is not None else bool(st.session_state.get("s_w1_from_report", True))) if idx_w == 0 else True
-                        waves.append(TroopSide(t_tr, t_st, t_ld, t_sp, wd["tier"], wd["tg"], t_wd, stats_include_widgets=inc_w))
+                        inc_a = w1_inc_act if (idx_w == 0 and w1_inc_act is not None) else inc_w
+                        waves.append(TroopSide(t_tr, t_st, t_ld, t_sp, wd["tier"], wd["tg"], t_wd, stats_include_widgets=inc_w, leader_stars=t_sr, stats_include_active_widgets=inc_a))
                     return waves
+
 
                 
                 def run_waves_sim(w_list, g_obj):
@@ -1170,10 +1173,11 @@ else:
                                     n_stars.append(st_tup)
                                     n_wids.append(w_lvl)
                                 adj_stats = swap_lead_heroes_stats(
-                                    s_g_combat_stats, base_leads, base_stars, base_wids,
-                                    list(trio), n_stars, n_wids, hero_db, stats_include_baseline=g_rep_flag
-                                )
-                                g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], adj_stats, list(trio), s_g_sups, s_g_tier, s_g_tg, n_wids + [0, 0, 0, 0], stats_include_widgets=True)
+                               s_g_combat_stats, base_leads, base_stars, base_wids,
+                               list(trio), n_stars, n_wids, hero_db,
+                               stats_include_baseline=g_rep_flag, base_scenario='garrison'
+                                 )
+                                g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], adj_stats, list(trio), s_g_sups, s_g_tier, s_g_tg, n_wids + [0, 0, 0, 0], stats_include_widgets=True, leader_stars=[s[0] for s in n_stars], stats_include_active_widgets=False)
                                 ag, aa, gw = eval_pair(w_set, g_set)
                                 lbl = " / ".join(f"{h} ({st_t[0]}★ W{wl})" for h, st_t, wl in zip(trio, n_stars, n_wids))
                                 results_grid.append({
@@ -1199,10 +1203,11 @@ else:
                                     n_stars.append(st_tup)
                                     n_wids.append(w_lvl)
                                 adj_stats = swap_lead_heroes_stats(
-                                    s_wave_configs[0]["stats"], base_leads, base_stars, base_wids,
-                                    list(trio), n_stars, n_wids, hero_db, stats_include_baseline=w1_rep_flag
-                                )
-                                w_set = build_waves(w1_leads_ov=list(trio), w1_wids_ov=n_wids + [0, 0, 0, 0], w1_stats_ov=adj_stats, w1_inc_wid=True)
+                               s_wave_configs[0]["stats"], base_leads, base_stars, base_wids,
+                               list(trio), n_stars, n_wids, hero_db,
+                               stats_include_baseline=w1_rep_flag, base_scenario='rally'
+                           )
+                                w_set = build_waves(w1_leads_ov=list(trio), w1_wids_ov=n_wids + [0, 0, 0, 0], w1_stats_ov=adj_stats, w1_inc_wid=True, w1_stars_ov=[s[0] for s in n_stars], w1_inc_act=False)
                                 ag, aa, gw = eval_pair(w_set, g_set)
                                 lbl = " / ".join(f"{h} ({st_t[0]}★ W{wl})" for h, st_t, wl in zip(trio, n_stars, n_wids))
                                 results_grid.append({
@@ -2470,13 +2475,17 @@ else:
             my_rep_flag = bool(st.session_state.get("g_my_from_report", True))
             opp_rep_flag = bool(st.session_state.get("g_opp_from_report", True))
 
+            base_my_scenario = 'rally' if opt_role == "Rally Attacker" else 'garrison'
+
             def _eval_scenario(sc_cfg, stats_mat, runs_n):
                 is_active_tab1 = sc_cfg["name"].startswith("1.")
                 if is_active_tab1:
                     use_leads = base_my_leads
                     use_wids = base_my_wids + [0, 0, 0, 0]
+                    use_stars = [s[0] for s in base_my_stars]
                     use_stats = stats_mat
                     inc_w = my_rep_flag
+                    inc_act = my_rep_flag
                 else:
                     use_leads = [g_atk_h1, g_atk_h2, g_atk_h3] if sc_cfg["role"] == "Rally Attacker" else [g_def_h1, g_def_h2, g_def_h3]
                     n_stars, n_wids = [], []
@@ -2486,16 +2495,21 @@ else:
                         n_wids.append(w_lvl)
                     use_stats = swap_lead_heroes_stats(
                         stats_mat, base_my_leads, base_my_stars, base_my_wids,
-                        use_leads, n_stars, n_wids, hero_db, stats_include_baseline=my_rep_flag
+                        use_leads, n_stars, n_wids, hero_db,
+                        stats_include_baseline=my_rep_flag, base_scenario=base_my_scenario
                     )
                     use_wids = n_wids + [0, 0, 0, 0]
+                    use_stars = [s[0] for s in n_stars]
                     inc_w = True
+                    inc_act = False
 
                 my_m = TroopSide(
                     sc_cfg["my_troops"], use_stats,
                     use_leads, sc_cfg["my_joiners"],
-                    my_tier, my_tg, use_wids, stats_include_widgets=inc_w
+                    my_tier, my_tg, use_wids,
+                    stats_include_widgets=inc_w, leader_stars=use_stars, stats_include_active_widgets=inc_act
                 )
+
                 opp_m = TroopSide(
                     sc_cfg["opp_troops"], sc_cfg["opp_stats"],
                     sc_cfg["opp_leads"], sc_cfg["opp_joiners"],
