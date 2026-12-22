@@ -38,6 +38,8 @@ def get_base_stats(troop_type, tier, tg_level):
     return vec
 
 STAR_TIER_FRACTIONS = [0.0, 0.14, 0.28, 0.46, 0.69, 1.00]
+STAR_SKILL_SCALE = {0: 0.20, 1: 0.40, 2: 0.60, 3: 0.80, 4: 1.00, 5: 1.00}
+
 
 def get_star_fraction(stars, sub_tier=0):
     """Maps (stars 0..5, sub_tier 0..5) to fraction of 5★ Expedition Atk/Def %."""
