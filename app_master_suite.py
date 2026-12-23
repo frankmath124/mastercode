@@ -1049,12 +1049,12 @@ else:
                                 if g_rem > 0:
                                     g_wins += 1
                             return gs / n_runs, ats / n_runs, (g_wins / float(n_runs)) * 100.0
-
+                        g_inc_w = bool(st.session_state.get("s_g_from_report", True))
                         if sim_opt_target == "Garrison: Troop Ratios":
                             w_set = build_waves()
                             for r in ratio_grid:
                                 test_troops = [s_g_total_troops * r[0], s_g_total_troops * r[1], s_g_total_troops * r[2]]
-                                g_set = TroopSide(test_troops, np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets)
+                                g_set = TroopSide(test_troops, np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets, stats_include_widgets=g_inc_w)
                                 ag, aa, gw = eval_pair(w_set, g_set)
                                 results_grid.append({
                                     "Configuration": f"Inf: {r[0]*100:.0f}% | Cav: {r[1]*100:.0f}% | Arc: {r[2]*100:.0f}%",
@@ -1077,7 +1077,7 @@ else:
                             stage1 = []
 
                             for c_idx, combo in enumerate(combos):
-                                g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], list(combo), s_g_tier, s_g_tg, s_g_widgets)
+                                g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], list(combo), s_g_tier, s_g_tg, s_g_widgets, stats_include_widgets=g_inc_w)
                                 ag, aa, gw = eval_pair(w_set, g_set, screen_runs)
                                 stage1.append((combo, ag, aa, gw))
                                 if c_idx % 10 == 0 or c_idx == len(combos) - 1:
@@ -1110,7 +1110,7 @@ else:
 
                         elif sim_opt_target == "Wave 1: Troop Ratios":
                             w1_cap = max(1, s_wave_configs[0]["capacity"])
-                            g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets)
+                            g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets, stats_include_widgets=g_inc_w)
                             for r in ratio_grid:
                                 test_w1 = [w1_cap * r[0], w1_cap * r[1], w1_cap * r[2]]
                                 w_set = build_waves(w1_troops_ov=test_w1)
@@ -1127,7 +1127,7 @@ else:
                         elif sim_opt_target == "Wave 1: Supporter Heroes":
                             pool = [h for h in st.session_state.get("s_w1_opt_pool", joiner_pool_defaults) if h != "None"] or ["None"]
                             combos = list(itertools.combinations_with_replacement(pool, 4))
-                            g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets)
+                            g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], s_g_sups, s_g_tier, s_g_tg, s_g_widgets, stats_include_widgets=g_inc_w)
                             prog = st.progress(0)
                             stat_msg = st.empty()
 
