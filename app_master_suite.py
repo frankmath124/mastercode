@@ -448,9 +448,10 @@ else:
     hero_db = load_hero_db()
     hero_list = ["None"] + sorted(list(hero_db.keys()))
 
-    infantry_heroes = ["None"] + sorted(["Eric", "Zoe", "Amadeus", "Helga", "Howard", "Alcar", "Long Fei", "Triton"])
-    cavalry_heroes  = ["None"] + sorted(["Gordon", "Fahd", "Chenko", "Petra", "Hilde", "Jabel", "Margot", "Thrud", "Sophie"])
-    archer_heroes   = ["None"] + sorted(["Jaegar", "Marlin", "Saul", "Yaenwoo", "Amane", "Quinn", "Rosa", "Vivian", "Yang"])
+    infantry_heroes = ["None"] + sorted(["Eric", "Zoe", "Amadeus", "Helga", "Howard", "Alcar", "Long Fei", "Triton", "Charles"])
+    cavalry_heroes  = ["None"] + sorted(["Gordon", "Fahd", "Chenko", "Petra", "Hilde", "Jabel", "Margot", "Thrud", "Sophie", "Ava"])
+    archer_heroes   = ["None"] + sorted(["Jaegar", "Marlin", "Saul", "Yaenwoo", "Amane", "Quinn", "Rosa", "Vivian", "Yang", "Wee & Woo"])
+
 
     # =========================================================================
     # --- SIDEBAR: ENGINE, ARMY PROFILES, FULL INVENTORY & OCR ---

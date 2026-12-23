@@ -337,6 +337,30 @@ def load_hero_db():
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
     }
 
+        # --- GEN 7 ---
+    db['Charles'] = {
+        'troop_class': 0, 'max_exp_pct': 650.52, 'max_widget_pct': 160.50,
+        'skill1': {'type': 'enemy_dmg_down', 'val': 0.20},
+        'skill2': {'type': 'dmg_reduction', 'val': 0.20},
+        'skill3': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}
+    }
+    db['Ava'] = {
+        'troop_class': 1, 'max_exp_pct': 650.52, 'max_widget_pct': 160.50,
+        'skill1': {'type': 'enemy_def_down', 'val': 0.25},
+        'skill2': {'type': 'periodic_proc', 'interval': 4, 'duration': 2, 'effect': 'enemy_taken_up', 'val': 0.50, 'unique_id': 'ava_chiaroscuro'},
+        'skill3': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25},
+        'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
+    }
+    db['Wee & Woo'] = {
+        'troop_class': 2, 'max_exp_pct': 650.52, 'max_widget_pct': 160.50,
+        'skill1': [{'type': 'special_stat', 'stat': 'atk', 'val': 0.15}, {'type': 'special_stat', 'stat': 'leth', 'val': 0.10}],
+        'skill2': {'type': 'vs_class_dmg_buff', 'buffs': [0.25, 0.0, 0.30]},
+        'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50},
+        'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}
+    }
+
+
     # --- EPIC JOINERS ---
     db['Gordon']  = {'troop_class': 1, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},   'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
     db['Fahd']    = {'troop_class': 1, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'enemy_dmg_down', 'val': 0.20},               'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
@@ -364,6 +388,9 @@ class SideCombatState:
         self.active_timed_effects = []
         self.enemy_att_mult = 1.0
         self.class_reduct = np.ones(3)        # Per-class incoming damage reduction (for Alcar's shield)
+        self.enemy_def_down = 0.0            # Ava S1: reduces enemy Squad Defense
+        self.vs_class_dmg_up = np.zeros(3)   # Wee & Woo S2: bonus dmg vs [Inf, Cav, Arc]
+
 
     def register_skills_from_hero(self, hero_dict, skill_scale=1.0):
         if not hero_dict: return
@@ -410,6 +437,11 @@ class SideCombatState:
         elif stype == 'class_dmg_reduct':
             for t in skill.get('targets', [0, 1, 2]):
                 self.base_class_reduct[t] *= max(0.0, 1.0 - val)
+        elif stype == 'enemy_def_down':
+            self.enemy_def_down += val
+        elif stype == 'vs_class_dmg_buff':
+            self.vs_class_dmg_up += np.array(skill.get('buffs', [0.0, 0.0, 0.0])) * skill_scale
+
 
 
     def roll_round_procs(self, round_idx, alive_classes=3, alive_set=None):
@@ -628,10 +660,9 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                     army_factor_a = math.sqrt(a_troops[idx] * army_min)
                     type_bonus_a = counter_matrix[idx, d_target]
                     class_mult_a = 1.0 + a_state.class_dmg_up[idx] + a_class_dmg[idx]
-                    total_dmg_mult_a = (1.0 + a_dmg_bonus + a_state.class_dmg_up[idx] + a_class_dmg[idx]) * (1.0 + a_taken_bonus)
-
+                    total_dmg_mult_a = (1.0 + a_dmg_bonus + a_state.class_dmg_up[idx] + a_class_dmg[idx] + a_state.vs_class_dmg_up[d_target]) * (1.0 + a_taken_bonus)
                     dmg_a = (army_factor_a * (a_att_power[idx] / d_def_pool[d_target]) * type_bonus_a * total_dmg_mult_a) / 100.0
-                    dmg_a *= d_reduct * d_state.class_reduct[d_target] * d_state.enemy_att_mult
+                    dmg_a *= (1.0 + a_state.enemy_def_down) * d_reduct * d_state.class_reduct[d_target] * d_state.enemy_att_mult
                     dmg_a = apply_tg_troop_skills(idx, d_target, attacker.tg_level, current_garrison.tg_level, dmg_a)
                     if np.random.rand() < d_state.dodge: dmg_a = 0.0
                     d_losses[d_target] += math.ceil(dmg_a)
@@ -641,10 +672,9 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                     army_factor_d = math.sqrt(d_troops[idx] * army_min)
                     type_bonus_d = counter_matrix[idx, a_target]
                     class_mult_d = 1.0 + d_state.class_dmg_up[idx] + d_class_dmg[idx]
-                    total_dmg_mult_d = (1.0 + d_dmg_bonus + d_state.class_dmg_up[idx] + d_class_dmg[idx]) * (1.0 + d_taken_bonus)
-
+                    total_dmg_mult_d = (1.0 + d_dmg_bonus + d_state.class_dmg_up[idx] + d_class_dmg[idx] + d_state.vs_class_dmg_up[a_target]) * (1.0 + d_taken_bonus)
                     dmg_d = (army_factor_d * (d_att_power[idx] / a_def_pool[a_target]) * type_bonus_d * total_dmg_mult_d) / 100.0
-                    dmg_d *= a_reduct * a_state.class_reduct[a_target] * a_state.enemy_att_mult
+                    dmg_d *= (1.0 + d_state.enemy_def_down) * a_reduct * a_state.class_reduct[a_target] * a_state.enemy_att_mult
                     dmg_d = apply_tg_troop_skills(idx, a_target, current_garrison.tg_level, attacker.tg_level, dmg_d)
                     if np.random.rand() < a_state.dodge: dmg_d = 0.0
                     a_losses[a_target] += math.ceil(dmg_d)
