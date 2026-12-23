@@ -526,7 +526,7 @@ else:
     st.sidebar.markdown("---")
     st.sidebar.markdown("### 📸 Dual-Column Battle Scanner")
 
-    slot_options = ["None", "Garrison", "Wave 1", "Wave 2", "Wave 3", "Wave 4", "Wave 5"]
+    slot_options = ["None", "Garrison", "Wave 1", "Wave 2", "Wave 3", "Wave 4", "Wave 5", "Bear Trap"]
     left_mapping = st.sidebar.selectbox("Assign LEFT Side To:", slot_options, index=2)
     right_mapping = st.sidebar.selectbox("Assign RIGHT Side To:", slot_options, index=1)
 
@@ -539,6 +539,14 @@ else:
                 def inject_side_data(scanned_pool, assignment_label):
                     if assignment_label == "None" or not scanned_pool:
                         return 0
+                    if assignment_label == "Bear Trap":
+                        count = 0
+                        for k, v in scanned_pool.items():
+                            if k in ("ia", "il", "ca", "cl", "aa", "al"):
+                                st.session_state[f"bt_{k}"] = float(v)
+                                count += 1
+                        return count
+
                     is_wave = assignment_label.startswith("Wave")
                     wave_idx = int(assignment_label.split(" ")[1]) - 1 if is_wave else 0
                     stat_mid = "" if is_wave else "g"
@@ -571,8 +579,9 @@ else:
     # =========================================================================
     # --- CONSOLIDATED 6-TAB LAYOUT (SIM + OPTIMIZER MERGED) ---
     # =========================================================================
-    tab_sim, tab_store, tab_gear, tab_charms, tab_gov, tab_manual = st.tabs([
+    tab_sim, tab_bear, tab_store, tab_gear, tab_charms, tab_gov, tab_manual = st.tabs([
         "⚔️ Battle Sim & Optimizer",
+        "🐻 Bear Trap Optimizer",
         "🏪 Store & Purchase Prioritizer",
         "🛡️ Hero Gear Optimizer",
         "⚡ Charm Optimizer",
@@ -605,13 +614,26 @@ else:
                 roster_rows.append({
                     "Hero": h,
                     "Class": cls_lbl[hero_db[h]["troop_class"]],
-                    "Role": hero_db[h]["widget"]["scenario"].capitalize(),
                     "Stars": int(rec["stars"]),
                     "Sub-Tier (0-5)": int(rec["sub"]),
                     "Widget": int(rec["widget"]),
                     "Exp Atk/Def %": round(exp_p, 1),
                     "Widget HP/Leth %": round(wid_p, 1),
                 })
+            edited_roster = st.data_editor(
+                pd.DataFrame(roster_rows),
+                column_config={
+                    "Hero": st.column_config.TextColumn(disabled=True),
+                    "Class": st.column_config.TextColumn(disabled=True),
+                    "Stars": st.column_config.NumberColumn(min_value=0, max_value=5, step=1),
+                    "Sub-Tier (0-5)": st.column_config.NumberColumn(min_value=0, max_value=5, step=1),
+                    "Widget": st.column_config.NumberColumn(min_value=0, max_value=10, step=1),
+                    "Exp Atk/Def %": st.column_config.NumberColumn(disabled=True, format="%.1f%%"),
+                    "Widget HP/Leth %": st.column_config.NumberColumn(disabled=True, format="%.1f%%"),
+                },
+                hide_index=True, use_container_width=True, key="hero_roster_editor"
+            )
+
             edited_roster = st.data_editor(
                 pd.DataFrame(roster_rows),
                 column_config={
@@ -1361,6 +1383,289 @@ else:
                                 st.dataframe(df_hero, hide_index=True, use_container_width=True)
         else:
             st.button(run_label, disabled=True, key="s_run_disabled", help="Resolve ratio validation errors to run.")
+
+    # =========================================================================
+    # --- TAB 1B: BEAR TRAP OPTIMIZER (RATIO + LEADS + JOINERS) ---
+    # =========================================================================
+    with tab_bear:
+        st.header("🐻 Bear Trap Optimizer")
+        st.caption("10-round Bear Trap simulator (5,000 Infantry Bear, zero troop losses). Solves your exact optimal troop ratio, best Lead Hero trio from your Hero Roster, and best 4-Joiner lineup.")
+
+        def pull_w1_to_bear_cb():
+            """Copies Wave 1 stats, leads, widgets, tier/TG, and joiners into Bear Trap inputs."""
+            st.session_state["bt_tier"] = int(st.session_state.get("s_wtier_0", 10))
+            st.session_state["bt_tg"] = int(st.session_state.get("s_wtg_0", 5))
+            st.session_state["bt_l1"] = st.session_state.get("s_wl1_0", "None")
+            st.session_state["bt_l2"] = st.session_state.get("s_wl2_0", "None")
+            st.session_state["bt_l3"] = st.session_state.get("s_wl3_0", "None")
+            st.session_state["bt_w1"] = int(st.session_state.get("s_ww1_0", 0))
+            st.session_state["bt_w2"] = int(st.session_state.get("s_ww2_0", 0))
+            st.session_state["bt_w3"] = int(st.session_state.get("s_ww3_0", 0))
+            for j in range(1, 5):
+                st.session_state[f"bt_j{j}"] = st.session_state.get(f"s_ws{j}_0", "None")
+            for sc in ("ia", "il", "ca", "cl", "aa", "al"):
+                st.session_state[f"bt_{sc}"] = float(st.session_state.get(f"s_{sc}_0", 900.0))
+            st.session_state["bt_from_report"] = bool(st.session_state.get("s_w1_from_report", True))
+            st.session_state["sync_notice"] = "✅ Pulled Wave 1 stats, heroes & widgets into Bear Trap Optimizer."
+
+        bt_top1, bt_top2 = st.columns([2, 1])
+        with bt_top1:
+            bt_mode = st.selectbox(
+                "Optimization Mode",
+                [
+                    "Optimal Troop Ratio Only",
+                    "Optimize Lead Heroes (+ Auto Optimal Ratio)",
+                    "Optimize 4 Joiner Heroes"
+                ],
+                key="bt_mode"
+            )
+        with bt_top2:
+            st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+            st.button("📥 Pull Wave 1 Stats & Heroes from Tab 1", on_click=pull_w1_to_bear_cb, use_container_width=True)
+
+        bt_left, bt_right = st.columns([1.3, 1])
+
+        with bt_left:
+            st.markdown("#### 🏹 March & Trap Settings")
+            bc1, bc2, bc3, bc4 = st.columns(4)
+            bt_march_size = bc1.number_input("March / Rally Size", min_value=10000, value=150000, step=10000, key="bt_march_size")
+            bt_tier = bc2.selectbox("Troop Tier", range(1, 12), index=9, key="bt_tier")
+            bt_tg = bc3.selectbox("TG Level", range(0, 9), index=5, key="bt_tg")
+            bt_trap_lvl = bc4.selectbox("Trap Enhancement Lv", range(0, 6), index=5, key="bt_trap_lvl", help="Lv 5 = +25% additive Attack.")
+
+            st.markdown("#### 📊 Rally Leader Offensive Stats (Attack & Lethality Only)")
+            bs1, bs2, bs3 = st.columns(3)
+            with bs1:
+                bt_ia = st.number_input("Inf Atk %", value=974.0, key="bt_ia")
+                bt_il = st.number_input("Inf Let %", value=686.6, key="bt_il")
+            with bs2:
+                bt_ca = st.number_input("Cav Atk %", value=825.7, key="bt_ca")
+                bt_cl = st.number_input("Cav Let %", value=594.9, key="bt_cl")
+            with bs3:
+                bt_aa = st.number_input("Arc Atk %", value=916.0, key="bt_aa")
+                bt_al = st.number_input("Arc Let %", value=718.4, key="bt_al")
+
+            bt_from_report = st.checkbox(
+                "Stats above already include the baseline Lead Heroes & Rally Widgets",
+                value=True, key="bt_from_report"
+            )
+
+            bt_opt1, bt_opt2 = st.columns(2)
+            bt_min_inf = bt_opt1.slider("Minimum Infantry Floor %", 0, 15, 1, step=1, key="bt_min_inf", help="Keeps at least 1% Infantry to avoid edge-case troop-type penalties.")
+            bt_mc_runs = bt_opt2.slider("Monte Carlo Precision (Runs)", 20, 400, 100, step=20, key="bt_mc_runs")
+
+        with bt_right:
+            st.markdown("#### 🦸 Baseline Leads & Joiners")
+            bl1, bw1 = st.columns([3, 1])
+            bt_l1 = bl1.selectbox("Infantry Lead", infantry_heroes, index=infantry_heroes.index("Alcar") if "Alcar" in infantry_heroes else 0, key="bt_l1")
+            bt_w1 = bw1.number_input("W1", 0, 10, 6, key="bt_w1")
+            bl2, bw2 = st.columns([3, 1])
+            bt_l2 = bl2.selectbox("Cavalry Lead", cavalry_heroes, index=cavalry_heroes.index("Petra") if "Petra" in cavalry_heroes else 0, key="bt_l2")
+            bt_w2 = bw2.number_input("W2", 0, 10, 8, key="bt_w2")
+            bl3, bw3 = st.columns([3, 1])
+            bt_l3 = bl3.selectbox("Archer Lead", archer_heroes, index=archer_heroes.index("Rosa") if "Rosa" in archer_heroes else 0, key="bt_l3")
+            bt_w3 = bw3.number_input("W3", 0, 10, 7, key="bt_w3")
+
+            st.markdown("---")
+            bj1, bj2 = st.columns(2)
+            bt_j1 = bj1.selectbox("Joiner 1", hero_list, index=hero_list.index("Chenko") if "Chenko" in hero_list else 0, key="bt_j1")
+            bt_j2 = bj2.selectbox("Joiner 2", hero_list, index=hero_list.index("Chenko") if "Chenko" in hero_list else 0, key="bt_j2")
+            bt_j3 = bj1.selectbox("Joiner 3", hero_list, index=hero_list.index("Amane") if "Amane" in hero_list else 0, key="bt_j3")
+            bt_j4 = bj2.selectbox("Joiner 4", hero_list, index=hero_list.index("Amane") if "Amane" in hero_list else 0, key="bt_j4")
+
+            if bt_mode == "Optimize Lead Heroes (+ Auto Optimal Ratio)":
+                st.markdown("**Lead Hero Search Pools (Uses Hero Roster Stars & Widgets)**")
+                bt_pool_inf = st.multiselect("Infantry Pool", [h for h in infantry_heroes if h != "None"], default=[h for h in ["Amadeus", "Zoe", "Alcar", "Long Fei", "Triton", "Charles"] if h in infantry_heroes], key="bt_pool_inf")
+                bt_pool_cav = st.multiselect("Cavalry Pool", [h for h in cavalry_heroes if h != "None"], default=[h for h in ["Petra", "Hilde", "Margot", "Sophie", "Thrud", "Ava"] if h in cavalry_heroes], key="bt_pool_cav")
+                bt_pool_arc = st.multiselect("Archer Pool", [h for h in archer_heroes if h != "None"], default=[h for h in ["Marlin", "Rosa", "Vivian", "Yang", "Wee & Woo"] if h in archer_heroes], key="bt_pool_arc")
+            elif bt_mode == "Optimize 4 Joiner Heroes":
+                st.markdown("**Joiner Search Pool (Skill 1 Only)**")
+                default_bt_joiners = [h for h in ["Chenko", "Amane", "Yaenwoo", "Amadeus", "Wee & Woo", "Marlin", "Petra", "Rosa", "Yang", "Ava"] if h in hero_db]
+                bt_joiner_pool = st.multiselect("Offensive Joiners", [h for h in hero_list if h != "None"], default=default_bt_joiners, key="bt_joiner_pool")
+
+        st.markdown("---")
+        if st.button("🚀 Run Bear Trap Optimizer", type="primary", use_container_width=True, key="bt_run_btn"):
+            from collections import Counter
+
+            bt_stats_mat = np.array([
+                [bt_ia, 0.0, bt_il, 0.0],
+                [bt_ca, 0.0, bt_cl, 0.0],
+                [bt_aa, 0.0, bt_al, 0.0]
+            ], dtype=float)
+            bt_base_leads = [bt_l1, bt_l2, bt_l3]
+            bt_base_wids = [bt_w1, bt_w2, bt_w3]
+            bt_base_stars = [get_roster_hero(h, w)[0] for h, w in zip(bt_base_leads, bt_base_wids)]
+            bt_base_joiners = [bt_j1, bt_j2, bt_j3, bt_j4]
+
+            # 1. Always solve exact Optimal Troop Ratio for the Baseline Heroes
+            opt_troops, opt_pcts = optimize_bear_ratio(
+                bt_march_size, bt_stats_mat, bt_base_leads, bt_base_joiners,
+                tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
+                leader_stars=[s[0] for s in bt_base_stars],
+                stats_include_active_widgets=bt_from_report, trap_lvl=bt_trap_lvl,
+                min_inf_pct=bt_min_inf / 100.0, hero_db=hero_db
+            )
+
+            presets = {
+                f"🏆 Optimal ({opt_pcts[0]:.1f}% / {opt_pcts[1]:.1f}% / {opt_pcts[2]:.1f}%)": opt_troops,
+                "10 / 10 / 80 (Meta Standard)": [int(bt_march_size * 0.10), int(bt_march_size * 0.10), int(bt_march_size * 0.80)],
+                "1 / 19 / 80 (Cav-Arch Split)": [int(bt_march_size * 0.01), int(bt_march_size * 0.19), int(bt_march_size * 0.80)],
+                "33 / 33 / 33 (Equal Split)": [bt_march_size // 3, bt_march_size // 3, bt_march_size - 2 * (bt_march_size // 3)],
+            }
+
+            comp_rows = []
+            opt_res = None
+            for label, tr_vec in presets.items():
+                r_sim = simulate_bear_trap(
+                    tr_vec, bt_stats_mat, bt_base_leads, bt_base_joiners,
+                    tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
+                    leader_stars=[s[0] for s in bt_base_stars],
+                    stats_include_active_widgets=bt_from_report, trap_lvl=bt_trap_lvl,
+                    runs=int(bt_mc_runs), hero_db=hero_db
+                )
+                if opt_res is None:
+                    opt_res = r_sim
+                comp_rows.append({
+                    "Formation": label,
+                    "Infantry": f"{tr_vec[0]:,}",
+                    "Cavalry": f"{tr_vec[1]:,}",
+                    "Archers": f"{tr_vec[2]:,}",
+                    "Avg 10-Rd Damage": f"{r_sim['avg_damage']:,.0f}",
+                    "10th–90th Pct Range": f"{r_sim['p10']:,.0f} – {r_sim['p90']:,.0f}",
+                    "vs Optimal": "Best" if label.startswith("🏆") else f"{((r_sim['avg_damage'] / max(1.0, opt_res['avg_damage'])) - 1.0) * 100.0:+.1f}%"
+                })
+
+            st.markdown("### 1️⃣ Optimal Troop Ratio (Current Leads & Joiners)")
+            bm1, bm2, bm3, bm4 = st.columns(4)
+            bm1.metric("Infantry to Send", f"{opt_troops[0]:,}", f"{opt_pcts[0]:.1f}%", delta_color="off")
+            bm2.metric("Cavalry to Send", f"{opt_troops[1]:,}", f"{opt_pcts[1]:.1f}%", delta_color="off")
+            bm3.metric("Archers to Send", f"{opt_troops[2]:,}", f"{opt_pcts[2]:.1f}%", delta_color="off")
+            bm4.metric("Expected 10-Rd Score", f"{opt_res['avg_damage']:,.0f}")
+
+            st.dataframe(pd.DataFrame(comp_rows), hide_index=True, use_container_width=True)
+
+            # 2. Lead Hero Trio Sweep
+            if bt_mode == "Optimize Lead Heroes (+ Auto Optimal Ratio)":
+                st.markdown("---")
+                st.markdown("### 2️⃣ Top 10 Bear Trap Lead Hero Trios")
+                inf_p = st.session_state.get("bt_pool_inf") or [bt_l1]
+                cav_p = st.session_state.get("bt_pool_cav") or [bt_l2]
+                arc_p = st.session_state.get("bt_pool_arc") or [bt_l3]
+
+                lead_rows = []
+                with st.spinner("Evaluating Bear Trap Lead Hero trios..."):
+                    for trio in itertools.product(inf_p, cav_p, arc_p):
+                        n_stars, n_wids = [], []
+                        for h in trio:
+                            st_tup, w_lvl = get_roster_hero(h, 10)
+                            n_stars.append(st_tup)
+                            n_wids.append(w_lvl)
+
+                        adj_mat = swap_lead_heroes_stats(
+                            bt_stats_mat, bt_base_leads, bt_base_stars, bt_base_wids,
+                            list(trio), n_stars, n_wids, hero_db,
+                            stats_include_baseline=bt_from_report, base_scenario="rally"
+                        )
+                        tr_opt, pct_opt = optimize_bear_ratio(
+                            bt_march_size, adj_mat, list(trio), bt_base_joiners,
+                            tier=bt_tier, tg_level=bt_tg, widget_levels=n_wids,
+                            leader_stars=[s[0] for s in n_stars],
+                            stats_include_active_widgets=False, trap_lvl=bt_trap_lvl,
+                            min_inf_pct=bt_min_inf / 100.0, hero_db=hero_db
+                        )
+                        sim_r = simulate_bear_trap(
+                            tr_opt, adj_mat, list(trio), bt_base_joiners,
+                            tier=bt_tier, tg_level=bt_tg, widget_levels=n_wids,
+                            leader_stars=[s[0] for s in n_stars],
+                            stats_include_active_widgets=False, trap_lvl=bt_trap_lvl,
+                            runs=int(bt_mc_runs), hero_db=hero_db
+                        )
+                        lbl = " / ".join(f"{h} ({st_t[0]}★ W{wl})" for h, st_t, wl in zip(trio, n_stars, n_wids))
+                        lead_rows.append({
+                            "Lead Trio": lbl,
+                            "Optimal Ratio (I/C/A)": f"{pct_opt[0]:.0f}% / {pct_opt[1]:.0f}% / {pct_opt[2]:.0f}%",
+                            "Avg 10-Rd Damage": sim_r["avg_damage"],
+                            "10th–90th Range": f"{sim_r['p10']:,.0f} – {sim_r['p90']:,.0f}",
+                        })
+
+                lead_rows.sort(key=lambda x: x["Avg 10-Rd Damage"], reverse=True)
+                top_dmg = max(1.0, lead_rows[0]["Avg 10-Rd Damage"])
+                display_leads = []
+                for idx_r, row in enumerate(lead_rows[:10], 1):
+                    display_leads.append({
+                        "Rank": idx_r,
+                        "Lead Trio": row["Lead Trio"],
+                        "Optimal Ratio (I/C/A)": row["Optimal Ratio (I/C/A)"],
+                        "Avg 10-Rd Damage": f"{row['Avg 10-Rd Damage']:,.0f}",
+                        "vs Baseline": f"{((row['Avg 10-Rd Damage'] / max(1.0, opt_res['avg_damage'])) - 1.0) * 100.0:+.1f}%",
+                        "Score % of #1": round((row["Avg 10-Rd Damage"] / top_dmg) * 100.0, 1),
+                        "10th–90th Range": row["10th–90th Range"],
+                    })
+                st.dataframe(
+                    pd.DataFrame(display_leads),
+                    column_config={"Score % of #1": st.column_config.ProgressColumn("Score % of #1", format="%.1f%%", min_value=0.0, max_value=100.0)},
+                    hide_index=True, use_container_width=True
+                )
+
+            # 3. Joiner Hero Sweep
+            elif bt_mode == "Optimize 4 Joiner Heroes":
+                st.markdown("---")
+                st.markdown("### 2️⃣ Top 10 Bear Trap Joiner Lineups")
+                j_pool = [h for h in st.session_state.get("bt_joiner_pool", []) if h != "None"] or ["Chenko", "Amane"]
+                combos = list(itertools.combinations_with_replacement(j_pool, 4))
+
+                def _fmt_j(c_tup):
+                    return " + ".join(f"{cnt}× {h}" for h, cnt in Counter(c_tup).most_common())
+
+                joiner_rows = []
+                prog = st.progress(0)
+                screen_n = 25 if len(combos) > 150 else int(bt_mc_runs)
+                stage1 = []
+
+                for c_idx, combo in enumerate(combos):
+                    sim_r = simulate_bear_trap(
+                        opt_troops, bt_stats_mat, bt_base_leads, list(combo),
+                        tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
+                        leader_stars=[s[0] for s in bt_base_stars],
+                        stats_include_active_widgets=bt_from_report, trap_lvl=bt_trap_lvl,
+                        runs=screen_n, hero_db=hero_db
+                    )
+                    stage1.append((combo, sim_r))
+                    if c_idx % 15 == 0 or c_idx == len(combos) - 1:
+                        prog.progress((c_idx + 1) / float(len(combos)))
+
+                stage1.sort(key=lambda x: x[1]["avg_damage"], reverse=True)
+                finalists = stage1[:15]
+                if len(combos) > 150:
+                    finalists = []
+                    for combo, _ in stage1[:15]:
+                        sim_r = simulate_bear_trap(
+                            opt_troops, bt_stats_mat, bt_base_leads, list(combo),
+                            tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
+                            leader_stars=[s[0] for s in bt_base_stars],
+                            stats_include_active_widgets=bt_from_report, trap_lvl=bt_trap_lvl,
+                            runs=int(bt_mc_runs), hero_db=hero_db
+                        )
+                        finalists.append((combo, sim_r))
+                    finalists.sort(key=lambda x: x[1]["avg_damage"], reverse=True)
+
+                prog.empty()
+                top_j_dmg = max(1.0, finalists[0][1]["avg_damage"])
+                for idx_r, (combo, sim_r) in enumerate(finalists[:10], 1):
+                    joiner_rows.append({
+                        "Rank": idx_r,
+                        "Joiner Lineup": _fmt_j(combo),
+                        "Avg 10-Rd Damage": f"{sim_r['avg_damage']:,.0f}",
+                        "vs Current Joiners": f"{((sim_r['avg_damage'] / max(1.0, opt_res['avg_damage'])) - 1.0) * 100.0:+.1f}%",
+                        "Score % of #1": round((sim_r["avg_damage"] / top_j_dmg) * 100.0, 1),
+                        "10th–90th Range": f"{sim_r['p10']:,.0f} – {sim_r['p90']:,.0f}",
+                    })
+                st.dataframe(
+                    pd.DataFrame(joiner_rows),
+                    column_config={"Score % of #1": st.column_config.ProgressColumn("Score % of #1", format="%.1f%%", min_value=0.0, max_value=100.0)},
+                    hide_index=True, use_container_width=True
+                )
+
 
     # =========================================================================
     # --- TAB 3: SURGICAL HERO GEAR OPTIMIZER ---

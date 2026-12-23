@@ -689,3 +689,258 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
         current_garrison.troops = d_troops
 
     return current_garrison, wave_logs
+# =========================================================================
+# --- BEAR TRAP 10-ROUND DAMAGE ENGINE & EXACT RATIO SOLVER ---
+# =========================================================================
+def _get_bear_base_troop_stats(tier=10, tg_level=5):
+    """
+    Returns [Inf, Cav, Arc] base (Attack, Lethality) for Bear Trap.
+    Anchored to documented T6 TG0 ratios (243 / 730 / 974 Atk, 10 Leth) scaled by Tier & TG.
+    """
+    tier_mult = 1.14 ** (int(tier) - 6)
+    tg_mult = 1.0 + (0.05 * int(tg_level))
+    base_atk = np.array([243.0, 730.0, 974.0], dtype=float) * tier_mult * tg_mult
+    base_leth = np.array([10.0, 10.0, 10.0], dtype=float) * (1.0 + 0.03 * int(tg_level))
+    return base_atk, base_leth
+
+
+def _collect_bear_offensive_kit(leader_heroes, supporter_heroes, widget_levels, leader_stars, stats_include_active_widgets, hero_db):
+    """Extracts only offensive modifiers that apply against the Bear (Infantry target, 10 rounds)."""
+    kit = {
+        "special_atk": 0.0,
+        "special_leth": 0.0,
+        "w_atk": 0.0,
+        "w_leth": 0.0,
+        "class_atk_mod": np.zeros(3, dtype=float),
+        "base_dmg_up": 0.0,
+        "class_dmg_up": np.zeros(3, dtype=float),
+        "vs_inf_dmg_up": 0.0,
+        "base_enemy_taken_up": 0.0,
+        "enemy_def_down": 0.0,
+        "procs": [],
+    }
+
+    def _parse(sk, scale=1.0):
+        if not sk:
+            return
+        if isinstance(sk, list):
+            for sub in sk:
+                _parse(sub, scale)
+            return
+        stype = sk.get("type")
+        val = sk.get("val", 0.0) * scale
+
+        if stype == "dmg":
+            kit["base_dmg_up"] += val
+        elif stype == "class_atk_buff":
+            kit["class_atk_mod"][sk.get("target_class", 2)] += val
+        elif stype == "class_dmg_buff":
+            kit["class_dmg_up"] += np.array(sk.get("buffs", [0.0, 0.0, 0.0]), dtype=float) * scale
+        elif stype == "vs_class_dmg_buff":
+            buffs = sk.get("buffs", [0.0, 0.0, 0.0])
+            kit["vs_inf_dmg_up"] += float(buffs[0]) * scale  # Bear is Infantry (index 0)
+        elif stype == "enemy_taken_up":
+            kit["base_enemy_taken_up"] += val
+        elif stype == "enemy_def_down":
+            kit["enemy_def_down"] += val
+        elif stype == "special_stat":
+            stat_k = sk.get("stat")
+            if stat_k == "atk":
+                kit["special_atk"] += val
+            elif stat_k in ("leth", "lethality"):
+                kit["special_leth"] += val
+        elif stype in ("proc", "periodic_proc"):
+            eff = sk.get("effect")
+            if eff in ("dmg", "class_dmg", "enemy_taken_up"):
+                p = dict(sk)
+                p["val"] = val
+                kit["procs"].append(p)
+
+    # 1. Lead Heroes (Skills 1–3 scaled by Star Level + Active Rally Widget if not baked in)
+    for idx, h_name in enumerate(leader_heroes[:3]):
+        if h_name not in hero_db:
+            continue
+        h = hero_db[h_name]
+        s_lvl = leader_stars[idx] if (leader_stars and idx < len(leader_stars)) else 5
+        if isinstance(s_lvl, (tuple, list)):
+            s_lvl = s_lvl[0]
+        sk_scale = STAR_SKILL_SCALE.get(max(0, min(5, int(s_lvl))), 1.0)
+        for s_key in ("skill1", "skill2", "skill3"):
+            _parse(h.get(s_key), sk_scale)
+
+        if not stats_include_active_widgets:
+            w = h.get("widget", {})
+            w_lvl = widget_levels[idx] if (widget_levels and idx < len(widget_levels)) else 0
+            if w.get("has_widget") and w.get("scenario") == "rally" and w_lvl > 0:
+                wv = get_active_widget_skill_val(w_lvl, w.get("val", 0.15))
+                if w.get("type") == "atk":
+                    kit["w_atk"] += wv
+                elif w.get("type") in ("leth", "lethality"):
+                    kit["w_leth"] += wv
+
+    # 2. Joiner Heroes (Skill 1 only, max Lv 5)
+    for h_name in supporter_heroes[:4]:
+        if h_name in hero_db:
+            _parse(hero_db[h_name].get("skill1"), 1.0)
+
+    return kit
+
+
+def optimize_bear_ratio(
+    total_troops, stats_mat, leader_heroes, supporter_heroes,
+    tier=10, tg_level=5, widget_levels=None, leader_stars=None,
+    stats_include_active_widgets=True, trap_lvl=5, min_inf_pct=0.01, hero_db=None
+):
+    """
+    Analytically solves the exact Bear Trap troop ratio maximizing sum(W_i * sqrt(n_i)).
+    By Lagrange multipliers, optimal n_i is strictly proportional to W_i^2.
+    """
+    db = hero_db if hero_db is not None else load_hero_db()
+    kit = _collect_bear_offensive_kit(
+        leader_heroes, supporter_heroes, widget_levels, leader_stars, stats_include_active_widgets, db
+    )
+    base_atk, base_leth = _get_bear_base_troop_stats(tier, tg_level)
+    trap_atk_bonus = 5.0 * int(trap_lvl)
+    mat = np.array(stats_mat, dtype=float)
+
+    # Expected average proc contribution per class over 10 rounds
+    exp_dmg_up = kit["base_dmg_up"] + kit["vs_inf_dmg_up"]
+    exp_class_dmg = np.copy(kit["class_dmg_up"])
+    for p in kit["procs"]:
+        if p.get("type") == "periodic_proc":
+            interval = max(1, int(p.get("interval", 4)))
+            dur = max(1, int(p.get("duration", 1)))
+            uptime = min(1.0, dur / float(interval))
+        else:
+            ch = float(p.get("chance", 0.0))
+            dur = max(1, int(p.get("duration", 1)))
+            uptime = 1.0 - ((1.0 - ch) ** dur)
+        if p.get("effect") == "dmg":
+            exp_dmg_up += p["val"] * uptime
+        elif p.get("effect") == "class_dmg":
+            exp_class_dmg[p.get("target_class", 0)] += p["val"] * uptime
+
+    type_bonus = np.array([1.0, 1.0, 1.10], dtype=float)  # Archers +10% vs Bear Infantry
+    weights = np.zeros(3, dtype=float)
+    for i in range(3):
+        eff_atk = base_atk[i] * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0) * (1.0 + kit["special_atk"]) * (1.0 + kit["w_atk"]) * (1.0 + kit["class_atk_mod"][i])
+        eff_leth = base_leth[i] * (1.0 + mat[i, 2] / 100.0) * (1.0 + kit["special_leth"]) * (1.0 + kit["w_leth"])
+        weights[i] = eff_atk * eff_leth * type_bonus[i] * (1.0 + exp_dmg_up + exp_class_dmg[i])
+
+    w_sq = weights ** 2
+    ratios = w_sq / max(1e-12, float(np.sum(w_sq)))
+
+    if min_inf_pct > 0 and ratios[0] < min_inf_pct:
+        rem = 1.0 - min_inf_pct
+        ca_sum = max(1e-12, ratios[1] + ratios[2])
+        ratios = np.array([min_inf_pct, rem * (ratios[1] / ca_sum), rem * (ratios[2] / ca_sum)])
+
+    inf_cnt = int(round(total_troops * ratios[0]))
+    cav_cnt = int(round(total_troops * ratios[1]))
+    arc_cnt = max(0, int(total_troops) - inf_cnt - cav_cnt)
+    return [inf_cnt, cav_cnt, arc_cnt], ratios * 100.0
+
+
+def simulate_bear_trap(
+    troops, stats_mat, leader_heroes, supporter_heroes,
+    tier=10, tg_level=5, widget_levels=None, leader_stars=None,
+    stats_include_active_widgets=True, trap_lvl=5, runs=200, hero_db=None
+):
+    """
+    Runs a 10-round Monte Carlo Bear Trap simulation (5,000 Infantry Bear, 8.3333 eff defense).
+    Returns dict with avg_damage, p10, p90, and per-class damage breakdown.
+    """
+    db = hero_db if hero_db is not None else load_hero_db()
+    kit = _collect_bear_offensive_kit(
+        leader_heroes, supporter_heroes, widget_levels, leader_stars, stats_include_active_widgets, db
+    )
+    base_atk, base_leth = _get_bear_base_troop_stats(tier, tg_level)
+    trap_atk_bonus = 5.0 * int(trap_lvl)
+    mat = np.array(stats_mat, dtype=float)
+    tr = np.array(troops, dtype=float)
+
+    total_tr = float(np.sum(tr))
+    if total_tr <= 0:
+        return {"avg_damage": 0.0, "p10": 0.0, "p90": 0.0, "class_avg": np.zeros(3)}
+
+    bear_def = 8.3333333
+    army_min = min(total_tr, 5000.0)
+    army_factors = np.sqrt(np.maximum(0.0, tr) * army_min)
+    type_bonus = np.array([1.0, 1.0, 1.10], dtype=float)
+
+    base_round_dmg = np.zeros(3, dtype=float)
+    for i in range(3):
+        eff_atk = base_atk[i] * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0) * (1.0 + kit["special_atk"]) * (1.0 + kit["w_atk"]) * (1.0 + kit["class_atk_mod"][i])
+        eff_leth = base_leth[i] * (1.0 + mat[i, 2] / 100.0) * (1.0 + kit["special_leth"]) * (1.0 + kit["w_leth"])
+        eff_power = (eff_atk * eff_leth) / 100.0
+        base_round_dmg[i] = (army_factors[i] * (eff_power / bear_def) / 100.0) * type_bonus[i]
+
+    def_down_mult = 1.0 + kit["enemy_def_down"]
+    has_rng = any(p.get("type") == "proc" for p in kit["procs"])
+    n_runs = int(runs) if has_rng else 1
+
+    totals = np.zeros(n_runs, dtype=float)
+    class_accum = np.zeros(3, dtype=float)
+
+    for run_idx in range(n_runs):
+        np.random.seed(1000 + run_idx)
+        active_timed = {}  # unique_id -> (effect, val, target_class, turns_left)
+        run_class_dmg = np.zeros(3, dtype=float)
+
+        for r_num in range(1, 11):
+            r_dmg_up = kit["base_dmg_up"] + kit["vs_inf_dmg_up"]
+            r_class_dmg = np.copy(kit["class_dmg_up"])
+            r_taken_up = kit["base_enemy_taken_up"]
+
+            # Roll new procs for this round
+            for p_idx, p in enumerate(kit["procs"]):
+                triggered = False
+                if p.get("type") == "periodic_proc":
+                    if r_num % max(1, int(p.get("interval", 4))) == 0:
+                        triggered = True
+                else:
+                    if np.random.random() < float(p.get("chance", 0.0)):
+                        triggered = True
+
+                if triggered:
+                    dur = int(p.get("duration", 1))
+                    eff = p.get("effect")
+                    val = float(p.get("val", 0.0))
+                    t_cls = int(p.get("target_class", 0))
+                    if dur > 1:
+                        uid = p.get("unique_id", f"p_{p_idx}")
+                        active_timed[uid] = [eff, val, t_cls, dur]
+                    else:
+                        if eff == "dmg": r_dmg_up += val
+                        elif eff == "class_dmg": r_class_dmg[t_cls] += val
+                        elif eff == "enemy_taken_up": r_taken_up += val
+
+            # Apply and decrement active multi-turn procs
+            expired = []
+            for uid, item in active_timed.items():
+                eff, val, t_cls, rem = item
+                if eff == "dmg": r_dmg_up += val
+                elif eff == "class_dmg": r_class_dmg[t_cls] += val
+                elif eff == "enemy_taken_up": r_taken_up += val
+                item[3] = rem - 1
+                if item[3] <= 0:
+                    expired.append(uid)
+            for uid in expired:
+                del active_timed[uid]
+
+            # Calculate round damage per class
+            for i in range(3):
+                if tr[i] <= 0:
+                    continue
+                mult = (1.0 + r_dmg_up + r_class_dmg[i]) * (1.0 + r_taken_up) * def_down_mult
+                run_class_dmg[i] += base_round_dmg[i] * mult
+
+        totals[run_idx] = math.ceil(float(np.sum(run_class_dmg)))
+        class_accum += run_class_dmg
+
+    return {
+        "avg_damage": float(np.mean(totals)),
+        "p10": float(np.percentile(totals, 10)),
+        "p90": float(np.percentile(totals, 90)),
+        "class_avg": class_accum / float(n_runs),
+    }
