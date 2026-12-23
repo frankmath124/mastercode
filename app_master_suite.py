@@ -634,20 +634,7 @@ else:
                 hide_index=True, use_container_width=True, key="hero_roster_editor"
             )
 
-            edited_roster = st.data_editor(
-                pd.DataFrame(roster_rows),
-                column_config={
-                    "Hero": st.column_config.TextColumn(disabled=True),
-                    "Class": st.column_config.TextColumn(disabled=True),
-                    "Role": st.column_config.TextColumn(disabled=True),
-                    "Stars": st.column_config.NumberColumn(min_value=0, max_value=5, step=1),
-                    "Sub-Tier (0-5)": st.column_config.NumberColumn(min_value=0, max_value=5, step=1),
-                    "Widget": st.column_config.NumberColumn(min_value=0, max_value=10, step=1),
-                    "Exp Atk/Def %": st.column_config.NumberColumn(disabled=True, format="%.1f%%"),
-                    "Widget HP/Leth %": st.column_config.NumberColumn(disabled=True, format="%.1f%%"),
-                },
-                hide_index=True, use_container_width=True, key="hero_roster_editor"
-            )
+
             for _, row in edited_roster.iterrows():
                 st.session_state["hero_roster"][row["Hero"]] = {
                     "stars": int(row["Stars"]),

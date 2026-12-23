@@ -229,7 +229,7 @@ def load_hero_db():
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
     }
     db['Hilde'] = {
-        'troop_class': 1, 'max_exp_pct': 240.19, 'max_widget_pct': +0.0,
+        'troop_class': 1, 'max_exp_pct': 240.19, 'max_widget_pct': 60.00,
         'skill1': [{'type': 'special_stat', 'stat': 'atk', 'val': 0.15}, {'type': 'special_stat', 'stat': 'def', 'val': 0.10}],
         'skill2': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 1.00},
         'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
