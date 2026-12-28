@@ -721,11 +721,13 @@ def _collect_bear_offensive_kit(leader_heroes, supporter_heroes, widget_levels, 
     }
 
     def _parse(sk, scale):
-        if not sk or sk.get("bear_disabled", False):
+        if not sk:
             return
         if isinstance(sk, list):
             for sub in sk:
                 _parse(sub, scale)
+            return
+        if not isinstance(sk, dict) or sk.get("bear_disabled", False):
             return
         stype = sk.get("type")
         val = sk.get("val", 0.0) * scale
