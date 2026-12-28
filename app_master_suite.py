@@ -10,7 +10,11 @@ import easyocr
 import gc
 import threading
 from PIL import Image
-from simulator_engine import kingshot_multirally_sim2, TroopSide, load_hero_db, get_hero_card_bonuses, swap_lead_heroes_stats
+from simulator_engine import (
+    kingshot_multirally_sim2, TroopSide, load_hero_db,
+    get_hero_card_bonuses, swap_lead_heroes_stats,
+    simulate_bear_trap, optimize_bear_ratio
+)
 
 # Establish a global threading lock for the OCR engine
 if "ocr_lock" not in st.session_state:
