@@ -319,7 +319,7 @@ def load_hero_db():
         'troop_class': 1, 'max_exp_pct': 540.43, 'max_widget_pct': 133.50,
         'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
         'skill2': {'type': 'periodic_proc', 'interval': 2, 'target_class': 1, 'effect': 'dmg', 'val': 2.00},
-        'skill3': {'type': 'periodic_proc', 'interval': 2, 'effect': 'enemy_taken_up', 'val': 0.75},
+         'skill3': {'type': 'periodic_proc', 'interval': 2, 'duration': 1, 'effect': 'dmg', 'val': 0.75},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'lethality', 'val': 0.15}
     }
     db['Triton'] = {
