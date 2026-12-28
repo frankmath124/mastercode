@@ -216,7 +216,7 @@ def load_hero_db():
     # --- GEN 2 ---
     db['Zoe'] = {
         'troop_class': 0, 'max_exp_pct': 240.19, 'max_widget_pct': 60.0,
-        'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40, 'duration': 3, 'unique_id': 'zoe_sunder'},
+        'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40, 'duration': 3, 'unique_id': 'zoe_sunder','bear_disabled': True},
         'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
         'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'zoe_amp'},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}
@@ -319,7 +319,7 @@ def load_hero_db():
         'troop_class': 1, 'max_exp_pct': 540.43, 'max_widget_pct': 133.50,
         'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
         'skill2': {'type': 'periodic_proc', 'interval': 2, 'target_class': 1, 'effect': 'dmg', 'val': 2.00},
-         'skill3': {'type': 'periodic_proc', 'interval': 2, 'duration': 1, 'effect': 'dmg', 'val': 0.75},
+         'skill3': {'type': 'periodic_proc', 'interval': 2, 'duration': 1, 'effect': 'dmg', 'val': 0.75,'bear_disabled': True},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'lethality', 'val': 0.15}
     }
     db['Triton'] = {
@@ -720,8 +720,8 @@ def _collect_bear_offensive_kit(leader_heroes, supporter_heroes, widget_levels, 
         "procs": [],
     }
 
-    def _parse(sk, scale=1.0):
-        if not sk:
+    def _parse(sk, scale):
+        if not sk or sk.get("bear_disabled", False):
             return
         if isinstance(sk, list):
             for sub in sk:
