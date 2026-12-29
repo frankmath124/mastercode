@@ -823,11 +823,21 @@ def optimize_bear_ratio(
             exp_class_dmg[p.get("target_class", 0)] += p["val"] * uptime
 
     type_bonus = np.array([1.0, 1.0, 1.10], dtype=float)  # Archers +10% vs Bear Infantry
+
+    # Expected average multipliers from T10 / Truegold troop combat skills
+    cav_skill_mult = 1.15 if tg_level >= 5 else 1.0  # TG5+ Assault Lance (15% x 2.0)
+    arc_skill_mult = 1.10                            # T10+ Volley (10% x 2.0)
+    if tg_level >= 3:
+        # TG3/5 Howling Wind (20% x 1.50) or TG8 (20% x 1.75)
+        arc_skill_mult *= (1.15 if tg_level >= 8 else 1.10)
+    exp_troop_skill = np.array([1.0, cav_skill_mult, arc_skill_mult], dtype=float)
+
     weights = np.zeros(3, dtype=float)
     for i in range(3):
         eff_atk = base_atk[i] * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0) * (1.0 + kit["special_atk"]) * (1.0 + kit["w_atk"]) * (1.0 + kit["class_atk_mod"][i])
         eff_leth = base_leth[i] * (1.0 + mat[i, 2] / 100.0) * (1.0 + kit["special_leth"]) * (1.0 + kit["w_leth"])
-        weights[i] = eff_atk * eff_leth * type_bonus[i] * (1.0 + exp_dmg_up + exp_class_dmg[i])
+        weights[i] = eff_atk * eff_leth * type_bonus[i] * exp_troop_skill[i] * (1.0 + exp_dmg_up) * (1.0 + exp_class_dmg[i])
+
 
     w_sq = weights ** 2
     ratios = w_sq / max(1e-12, float(np.sum(w_sq)))
@@ -878,8 +888,8 @@ def simulate_bear_trap(
         base_round_dmg[i] = (army_factors[i] * (eff_power / bear_def) / 100.0) * type_bonus[i]
 
     def_down_mult = 1.0 + kit["enemy_def_down"]
-    has_rng = any(p.get("type") == "proc" for p in kit["procs"])
-    n_runs = int(runs) if has_rng else 1
+    n_runs = int(runs)
+
 
     totals = np.zeros(n_runs, dtype=float)
     class_accum = np.zeros(3, dtype=float)
@@ -934,8 +944,22 @@ def simulate_bear_trap(
             for i in range(3):
                 if tr[i] <= 0:
                     continue
-                mult = (1.0 + r_dmg_up + r_class_dmg[i]) * (1.0 + r_taken_up) * def_down_mult
+                troop_skill_mult = 1.0
+                if i == 1 and tg_level >= 5:
+                    # Cavalry TG5 Assault Lance: 15% chance for double damage
+                    if np.random.random() < 0.15:
+                        troop_skill_mult *= 2.0
+                elif i == 2:
+                    # Archer Volley: 10% chance to attack twice
+                    if np.random.random() < 0.10:
+                        troop_skill_mult *= 2.0
+                    # Archer TG3/TG5 Howling Wind (+ TG8 extra 25% pure damage)
+                    if tg_level >= 3 and np.random.random() < 0.20:
+                        troop_skill_mult *= (1.75 if tg_level >= 8 else 1.50)
+
+                mult = (1.0 + r_dmg_up) * (1.0 + r_class_dmg[i]) * (1.0 + r_taken_up) * def_down_mult * troop_skill_mult
                 run_class_dmg[i] += base_round_dmg[i] * mult
+
 
         totals[run_idx] = math.ceil(float(np.sum(run_class_dmg)))
         class_accum += run_class_dmg
