@@ -864,8 +864,10 @@ def optimize_bear_ratio(
 def simulate_bear_trap(
     troops, stats_mat, leader_heroes, supporter_heroes,
     tier=10, tg_level=5, widget_levels=None, leader_stars=None,
-    stats_include_active_widgets=True, trap_lvl=5, runs=200, hero_db=None
+    stats_include_active_widgets=True, trap_lvl=5, runs=200, hero_db=None,
+    valora_pct=0.0
 ):
+
     """
     Runs a 10-round Monte Carlo Bear Trap simulation (5,000 Infantry Bear, 8.3333 eff defense).
     Returns dict with avg_damage, p10, p90, and per-class damage breakdown.
@@ -986,9 +988,14 @@ def simulate_bear_trap(
         totals[run_idx] = math.ceil(float(np.sum(run_class_dmg)))
         class_accum += run_class_dmg
 
+    valora_mult = 1.0 + (float(valora_pct) / 100.0)
+    totals *= valora_mult
+    class_accum *= valora_mult
+
     return {
         "avg_damage": float(np.mean(totals)),
         "p10": float(np.percentile(totals, 10)),
         "p90": float(np.percentile(totals, 90)),
         "class_avg": class_accum / float(n_runs),
     }
+
