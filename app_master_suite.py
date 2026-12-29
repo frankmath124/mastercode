@@ -1504,9 +1504,11 @@ else:
                 "33 / 33 / 33 (Equal Split)": [bt_march_size // 3, bt_march_size // 3, bt_march_size - 2 * (bt_march_size // 3)],
             }
 
-            comp_rows = []
+            import altair as alt
+
+            chart_rows = []
             opt_res = None
-            for label, tr_vec in presets.items():
+            for idx_p, (label, tr_vec) in enumerate(presets.items()):
                 r_sim = simulate_bear_trap(
                     tr_vec, bt_stats_mat, bt_base_leads, bt_base_joiners,
                     tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
@@ -1516,14 +1518,18 @@ else:
                 )
                 if opt_res is None:
                     opt_res = r_sim
-                comp_rows.append({
+                delta_str = "Best" if idx_p == 0 else f"{((r_sim['avg_damage'] / max(1.0, opt_res['avg_damage'])) - 1.0) * 100.0:+.1f}%"
+                chart_rows.append({
                     "Formation": label,
-                    "Infantry": f"{tr_vec[0]:,}",
-                    "Cavalry": f"{tr_vec[1]:,}",
-                    "Archers": f"{tr_vec[2]:,}",
-                    "Avg 10-Rd Damage": f"{r_sim['avg_damage']:,.0f}",
-                    "10th–90th Pct Range": f"{r_sim['p10']:,.0f} – {r_sim['p90']:,.0f}",
-                    "vs Optimal": "Best" if label.startswith("🏆") else f"{((r_sim['avg_damage'] / max(1.0, opt_res['avg_damage'])) - 1.0) * 100.0:+.1f}%"
+                    "Infantry": tr_vec[0],
+                    "Cavalry": tr_vec[1],
+                    "Archers": tr_vec[2],
+                    "Avg": r_sim["avg_damage"],
+                    "P10": r_sim["p10"],
+                    "P90": r_sim["p90"],
+                    "Delta": delta_str,
+                    "TextLabel": f"{r_sim['avg_damage']/1e6:.1f}M ({delta_str})",
+                    "IsOptimal": (idx_p == 0),
                 })
 
             st.markdown("### 1️⃣ Optimal Troop Ratio (Current Leads & Joiners)")
@@ -1533,7 +1539,76 @@ else:
             bm3.metric("Archers to Send", f"{opt_troops[2]:,}", f"{opt_pcts[2]:.1f}%", delta_color="off")
             bm4.metric("Expected 10-Rd Score", f"{opt_res['avg_damage']:,.0f}")
 
-            st.dataframe(pd.DataFrame(comp_rows), hide_index=True, use_container_width=True)
+            # --- Stacked 100% March Composition Bar (Pure HTML/CSS) ---
+            segments = [
+                ("Infantry", opt_pcts[0], opt_troops[0], "#3B82F6"),
+                ("Cavalry",  opt_pcts[1], opt_troops[1], "#F59E0B"),
+                ("Archers",  opt_pcts[2], opt_troops[2], "#10B981"),
+            ]
+            bar_html = (
+                '<div style="display:flex; width:100%; height:48px; border-radius:8px; overflow:hidden; '
+                'margin:8px 0 18px 0; font-family:sans-serif; font-weight:600; font-size:13px; color:#FFFFFF;">'
+            )
+            for name, pct, cnt, color in segments:
+                if pct <= 0:
+                    continue
+                if pct >= 14:
+                    lbl = f"{name}<br><span style='font-weight:400; font-size:11px;'>{pct:.1f}% ({cnt:,})</span>"
+                elif pct >= 6:
+                    lbl = f"{pct:.1f}%"
+                else:
+                    lbl = ""
+                bar_html += (
+                    f'<div title="{name}: {cnt:,} ({pct:.1f}%)" '
+                    f'style="width:{pct:.2f}%; background:{color}; display:flex; align-items:center; '
+                    f'justify-content:center; text-align:center; line-height:1.15; white-space:nowrap; overflow:hidden;">'
+                    f'{lbl}</div>'
+                )
+            bar_html += "</div>"
+            st.markdown(bar_html, unsafe_allow_html=True)
+
+            # --- Formation Comparison Range Chart (P10 – Mean – P90) ---
+            df_rng = pd.DataFrame(chart_rows)
+            order = df_rng["Formation"].tolist()
+            x_min = df_rng["P10"].min() * 0.94
+            x_max = df_rng["P90"].max() * 1.15
+
+            base = alt.Chart(df_rng).encode(
+                y=alt.Y("Formation:N", sort=order, title=None, axis=alt.Axis(labelLimit=240, labelFontSize=12))
+            )
+
+            tooltips = [
+                alt.Tooltip("Formation:N"),
+                alt.Tooltip("Infantry:Q", format=","),
+                alt.Tooltip("Cavalry:Q", format=","),
+                alt.Tooltip("Archers:Q", format=","),
+                alt.Tooltip("Avg:Q", format=",.0f", title="Mean"),
+                alt.Tooltip("P10:Q", format=",.0f", title="10th Pct"),
+                alt.Tooltip("P90:Q", format=",.0f", title="90th Pct"),
+                alt.Tooltip("Delta:N", title="vs Optimal"),
+            ]
+
+            spread = base.mark_rule(size=6, strokeCap="round").encode(
+                x=alt.X("P10:Q", scale=alt.Scale(domain=[x_min, x_max]), axis=alt.Axis(format="~s", title="10-Round Damage")),
+                x2="P90:Q",
+                color=alt.condition(alt.datum.IsOptimal, alt.value("#10B981"), alt.value("#64748B")),
+                tooltip=tooltips,
+            )
+
+            dots = base.mark_circle(size=140, stroke="#0F172A", strokeWidth=1.5).encode(
+                x="Avg:Q",
+                color=alt.condition(alt.datum.IsOptimal, alt.value("#FACC15"), alt.value("#E2E8F0")),
+                tooltip=tooltips,
+            )
+
+            labels = base.mark_text(align="left", dx=8, fontSize=12, fontWeight="bold").encode(
+                x="P90:Q",
+                text="TextLabel:N",
+                color=alt.condition(alt.datum.IsOptimal, alt.value("#10B981"), alt.value("#CBD5E1")),
+            )
+
+            chart = (spread + dots + labels).properties(height=210).configure_view(strokeWidth=0)
+            st.altair_chart(chart, use_container_width=True)
 
             # 2. Lead Hero Trio Sweep
             if bt_mode == "Optimize Lead Heroes (+ Auto Optimal Ratio)":
