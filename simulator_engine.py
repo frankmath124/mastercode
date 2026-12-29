@@ -218,7 +218,7 @@ def load_hero_db():
         'troop_class': 0, 'max_exp_pct': 240.19, 'max_widget_pct': 60.0,
         'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40, 'duration': 3, 'unique_id': 'zoe_sunder','bear_disabled': True},
         'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
-        'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'zoe_amp'},
+        'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'shared_taken_up_50'},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}
     }
     db['Marlin'] = {
@@ -239,7 +239,7 @@ def load_hero_db():
     # --- GEN 3 ---
     db['Petra'] = {
         'troop_class': 1, 'max_exp_pct': 290.23, 'max_widget_pct': 71.50,
-        'skill1': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'petra_curse'},
+        'skill1': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'shared_taken_up_50'},
         'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50},
         'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'atk', 'val': 0.15}
@@ -911,6 +911,7 @@ def simulate_bear_trap(
             r_dmg_up = kit["base_dmg_up"] + kit["vs_inf_dmg_up"]
             r_class_dmg = np.copy(kit["class_dmg_up"])
             r_taken_up = kit["base_enemy_taken_up"]
+            applied_uniques = set()
 
             # Roll new procs for this round
             for p_idx, p in enumerate(kit["procs"]):
@@ -933,12 +934,18 @@ def simulate_bear_trap(
                         uid = p.get("unique_id", f"p_{p_idx}")
                         active_timed[uid] = [eff, val, t_cls, dur]
                     else:
+                        uid = p.get("unique_id")
+                        if uid:
+                            if uid in applied_uniques:
+                                continue
+                            applied_uniques.add(uid)
                         if eff == "class_dmg" or (eff == "dmg" and t_cls is not None):
                             r_class_dmg[int(t_cls if t_cls is not None else 0)] += val
                         elif eff == "dmg":
                             r_dmg_up += val
                         elif eff == "enemy_taken_up":
                             r_taken_up += val
+
 
 
             # Apply and decrement active multi-turn procs
