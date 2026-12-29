@@ -695,13 +695,16 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
 def _get_bear_base_troop_stats(tier=10, tg_level=5):
     """
     Returns [Inf, Cav, Arc] base (Attack, Lethality) for Bear Trap.
-    Anchored to documented T6 TG0 ratios (243 / 730 / 974 Atk, 10 Leth) scaled by Tier & TG.
+    Base Lethality stays constant at 10; TG8 adds +4% basic Archer Attack.
     """
     tier_mult = 1.14 ** (int(tier) - 6)
     tg_mult = 1.0 + (0.05 * int(tg_level))
     base_atk = np.array([243.0, 730.0, 974.0], dtype=float) * tier_mult * tg_mult
-    base_leth = np.array([10.0, 10.0, 10.0], dtype=float) * (1.0 + 0.03 * int(tg_level))
+    if int(tg_level) >= 8:
+        base_atk[2] *= 1.04  # TG8 Truegold Wind: +4% basic Archer Attack
+    base_leth = np.array([10.0, 10.0, 10.0], dtype=float)
     return base_atk, base_leth
+
 
 
 def _collect_bear_offensive_kit(leader_heroes, supporter_heroes, widget_levels, leader_stars, stats_include_active_widgets, hero_db):
@@ -814,29 +817,34 @@ def optimize_bear_ratio(
             dur = max(1, int(p.get("duration", 1)))
             uptime = min(1.0, dur / float(interval))
         else:
-            ch = float(p.get("chance", 0.0))
+            base_ch = float(p.get("chance", 0.0))
+            ch = (1.0 - ((1.0 - base_ch) ** 3)) if p.get("per_troop_type", False) else base_ch
             dur = max(1, int(p.get("duration", 1)))
             uptime = 1.0 - ((1.0 - ch) ** dur)
-        if p.get("effect") == "dmg":
+        t_cls = p.get("target_class", None)
+        if p.get("effect") == "class_dmg" or (p.get("effect") == "dmg" and t_cls is not None):
+            exp_class_dmg[int(t_cls if t_cls is not None else 0)] += p["val"] * uptime
+        elif p.get("effect") == "dmg":
             exp_dmg_up += p["val"] * uptime
-        elif p.get("effect") == "class_dmg":
-            exp_class_dmg[p.get("target_class", 0)] += p["val"] * uptime
 
     type_bonus = np.array([1.0, 1.0, 1.10], dtype=float)  # Archers +10% vs Bear Infantry
 
-    # Expected average multipliers from T10 / Truegold troop combat skills
-    cav_skill_mult = 1.15 if tg_level >= 5 else 1.0  # TG5+ Assault Lance (15% x 2.0)
-    arc_skill_mult = 1.10                            # T10+ Volley (10% x 2.0)
+    # Expected average multipliers from T10 / Truegold troop combat skills (synced with PvP)
+    cav_lance_ch = 0.15 if tg_level >= 5 else (0.10 if tg_level >= 3 else 0.0)
+    cav_skill_mult = 1.0 + cav_lance_ch  # Double damage (+100%) on proc
+    arc_skill_mult = 1.10                # T10+ Volley (10% x 2.0)
     if tg_level >= 3:
-        # TG3/5 Howling Wind (20% x 1.50) or TG8 (20% x 1.75)
-        arc_skill_mult *= (1.15 if tg_level >= 8 else 1.10)
+        wind_ch = 0.25 if tg_level >= 5 else 0.15
+        wind_bonus = 0.75 if tg_level >= 8 else 0.50
+        arc_skill_mult *= (1.0 + wind_ch * wind_bonus)
     exp_troop_skill = np.array([1.0, cav_skill_mult, arc_skill_mult], dtype=float)
 
     weights = np.zeros(3, dtype=float)
     for i in range(3):
-        eff_atk = base_atk[i] * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0) * (1.0 + kit["special_atk"]) * (1.0 + kit["w_atk"]) * (1.0 + kit["class_atk_mod"][i])
+        eff_atk = base_atk[i] * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0) * (1.0 + kit["special_atk"] + kit["class_atk_mod"][i]) * (1.0 + kit["w_atk"])
         eff_leth = base_leth[i] * (1.0 + mat[i, 2] / 100.0) * (1.0 + kit["special_leth"]) * (1.0 + kit["w_leth"])
         weights[i] = eff_atk * eff_leth * type_bonus[i] * exp_troop_skill[i] * (1.0 + exp_dmg_up) * (1.0 + exp_class_dmg[i])
+
 
 
     w_sq = weights ** 2
@@ -882,14 +890,14 @@ def simulate_bear_trap(
 
     base_round_dmg = np.zeros(3, dtype=float)
     for i in range(3):
-        eff_atk = base_atk[i] * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0) * (1.0 + kit["special_atk"]) * (1.0 + kit["w_atk"]) * (1.0 + kit["class_atk_mod"][i])
+        eff_atk = base_atk[i] * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0) * (1.0 + kit["special_atk"] + kit["class_atk_mod"][i]) * (1.0 + kit["w_atk"])
         eff_leth = base_leth[i] * (1.0 + mat[i, 2] / 100.0) * (1.0 + kit["special_leth"]) * (1.0 + kit["w_leth"])
         eff_power = (eff_atk * eff_leth) / 100.0
         base_round_dmg[i] = (army_factors[i] * (eff_power / bear_def) / 100.0) * type_bonus[i]
 
     def_down_mult = 1.0 + kit["enemy_def_down"]
     n_runs = int(runs)
-
+    alive_classes = int(np.sum(tr > 0))
 
     totals = np.zeros(n_runs, dtype=float)
     class_accum = np.zeros(3, dtype=float)
@@ -911,21 +919,27 @@ def simulate_bear_trap(
                     if r_num % max(1, int(p.get("interval", 4))) == 0:
                         triggered = True
                 else:
-                    if np.random.random() < float(p.get("chance", 0.0)):
+                    base_ch = float(p.get("chance", 0.0))
+                    eff_ch = (1.0 - ((1.0 - base_ch) ** alive_classes)) if (p.get("per_troop_type", False) and alive_classes > 0) else base_ch
+                    if np.random.random() < eff_ch:
                         triggered = True
 
                 if triggered:
                     dur = int(p.get("duration", 1))
                     eff = p.get("effect")
                     val = float(p.get("val", 0.0))
-                    t_cls = int(p.get("target_class", 0))
+                    t_cls = p.get("target_class", None)
                     if dur > 1:
                         uid = p.get("unique_id", f"p_{p_idx}")
                         active_timed[uid] = [eff, val, t_cls, dur]
                     else:
-                        if eff == "dmg": r_dmg_up += val
-                        elif eff == "class_dmg": r_class_dmg[t_cls] += val
-                        elif eff == "enemy_taken_up": r_taken_up += val
+                        if eff == "class_dmg" or (eff == "dmg" and t_cls is not None):
+                            r_class_dmg[int(t_cls if t_cls is not None else 0)] += val
+                        elif eff == "dmg":
+                            r_dmg_up += val
+                        elif eff == "enemy_taken_up":
+                            r_taken_up += val
+
 
             # Apply and decrement active multi-turn procs
             expired = []
@@ -945,17 +959,18 @@ def simulate_bear_trap(
                 if tr[i] <= 0:
                     continue
                 troop_skill_mult = 1.0
-                if i == 1 and tg_level >= 5:
-                    # Cavalry TG5 Assault Lance: 15% chance for double damage
-                    if np.random.random() < 0.15:
+                if i == 1 and tg_level >= 3:
+                    lance_ch = 0.15 if tg_level >= 5 else 0.10
+                    if np.random.random() < lance_ch:
                         troop_skill_mult *= 2.0
                 elif i == 2:
-                    # Archer Volley: 10% chance to attack twice
                     if np.random.random() < 0.10:
                         troop_skill_mult *= 2.0
-                    # Archer TG3/TG5 Howling Wind (+ TG8 extra 25% pure damage)
-                    if tg_level >= 3 and np.random.random() < 0.20:
-                        troop_skill_mult *= (1.75 if tg_level >= 8 else 1.50)
+                    if tg_level >= 3:
+                        wind_ch = 0.25 if tg_level >= 5 else 0.15
+                        if np.random.random() < wind_ch:
+                            troop_skill_mult *= (1.75 if tg_level >= 8 else 1.50)
+
 
                 mult = (1.0 + r_dmg_up) * (1.0 + r_class_dmg[i]) * (1.0 + r_taken_up) * def_down_mult * troop_skill_mult
                 run_class_dmg[i] += base_round_dmg[i] * mult
