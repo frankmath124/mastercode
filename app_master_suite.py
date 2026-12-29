@@ -1516,8 +1516,9 @@ else:
                     tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
                     leader_stars=[s[0] for s in bt_base_stars],
                     stats_include_active_widgets=bt_from_report, trap_lvl=bt_trap_lvl,
-                    runs=int(bt_mc_runs), hero_db=hero_db
+                    runs=int(bt_mc_runs), hero_db=hero_db, valora_pct=bt_valora
                 )
+
                 if opt_res is None:
                     opt_res = r_sim
                 delta_str = "Best" if idx_p == 0 else f"{((r_sim['avg_damage'] / max(1.0, opt_res['avg_damage'])) - 1.0) * 100.0:+.1f}%"
@@ -1746,7 +1747,7 @@ else:
                             tier=bt_tier, tg_level=bt_tg, widget_levels=n_wids,
                             leader_stars=[s[0] for s in n_stars],
                             stats_include_active_widgets=False, trap_lvl=bt_trap_lvl,
-                            runs=int(bt_mc_runs), hero_db=hero_db
+                            runs=int(bt_mc_runs), hero_db=hero_db, valora_pct=bt_valora
                         )
                         lbl = " / ".join(f"{h} ({st_t[0]}★ W{wl})" for h, st_t, wl in zip(trio, n_stars, n_wids))
                         lead_rows.append({
@@ -1796,7 +1797,7 @@ else:
                         tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
                         leader_stars=[s[0] for s in bt_base_stars],
                         stats_include_active_widgets=bt_from_report, trap_lvl=bt_trap_lvl,
-                        runs=screen_n, hero_db=hero_db
+                        runs=screen_n, hero_db=hero_db, valora_pct=bt_valora
                     )
                     stage1.append((combo, sim_r))
                     if c_idx % 15 == 0 or c_idx == len(combos) - 1:
