@@ -1569,149 +1569,147 @@ else:
             bar_html += "</div>"
             st.markdown(bar_html, unsafe_allow_html=True)
 
-            # --- Formation Comparison Range Chart (P10 – Mean – P90) ---
-            df_rng = pd.DataFrame(chart_rows)
-            order = df_rng["Formation"].tolist()
-            x_min = df_rng["P10"].min() * 0.94
-            x_max = df_rng["P90"].max() * 1.15
+            col_rng, col_tri = st.columns([1.2, 1])
 
-            base = alt.Chart(df_rng).encode(
-                y=alt.Y("Formation:N", sort=order, title=None, axis=alt.Axis(labelLimit=240, labelFontSize=12))
-            )
+            # --- Left Column: Formation Comparison Range Chart (P10 – Mean – P90) ---
+            with col_rng:
+                st.markdown("#### 📊 Formation Comparison (P10–P90)")
+                df_rng = pd.DataFrame(chart_rows)
+                order = df_rng["Formation"].tolist()
+                x_min = df_rng["P10"].min() * 0.94
+                x_max = df_rng["P90"].max() * 1.18
 
-            tooltips = [
-                alt.Tooltip("Formation:N"),
-                alt.Tooltip("Infantry:Q", format=","),
-                alt.Tooltip("Cavalry:Q", format=","),
-                alt.Tooltip("Archers:Q", format=","),
-                alt.Tooltip("Avg:Q", format=",.0f", title="Mean"),
-                alt.Tooltip("P10:Q", format=",.0f", title="10th Pct"),
-                alt.Tooltip("P90:Q", format=",.0f", title="90th Pct"),
-                alt.Tooltip("Delta:N", title="vs Optimal"),
-            ]
+                base = alt.Chart(df_rng).encode(
+                    y=alt.Y("Formation:N", sort=order, title=None, axis=alt.Axis(labelLimit=220, labelFontSize=12))
+                )
 
-            spread = base.mark_rule(size=6, strokeCap="round").encode(
-                x=alt.X("P10:Q", scale=alt.Scale(domain=[x_min, x_max]), axis=alt.Axis(format="~s", title="10-Round Damage")),
-                x2="P90:Q",
-                color=alt.condition(alt.datum.IsOptimal, alt.value("#10B981"), alt.value("#64748B")),
-                tooltip=tooltips,
-            )
+                tooltips = [
+                    alt.Tooltip("Formation:N"),
+                    alt.Tooltip("Infantry:Q", format=","),
+                    alt.Tooltip("Cavalry:Q", format=","),
+                    alt.Tooltip("Archers:Q", format=","),
+                    alt.Tooltip("Avg:Q", format=",.0f", title="Mean"),
+                    alt.Tooltip("P10:Q", format=",.0f", title="10th Pct"),
+                    alt.Tooltip("P90:Q", format=",.0f", title="90th Pct"),
+                    alt.Tooltip("Delta:N", title="vs Optimal"),
+                ]
 
-            dots = base.mark_circle(size=140, stroke="#0F172A", strokeWidth=1.5).encode(
-                x="Avg:Q",
-                color=alt.condition(alt.datum.IsOptimal, alt.value("#FACC15"), alt.value("#E2E8F0")),
-                tooltip=tooltips,
-            )
+                spread = base.mark_rule(size=6, strokeCap="round").encode(
+                    x=alt.X("P10:Q", scale=alt.Scale(domain=[x_min, x_max]), axis=alt.Axis(format="~s", title="10-Round Damage")),
+                    x2="P90:Q",
+                    color=alt.condition(alt.datum.IsOptimal, alt.value("#10B981"), alt.value("#64748B")),
+                    tooltip=tooltips,
+                )
 
-            labels = base.mark_text(align="left", dx=8, fontSize=12, fontWeight="bold").encode(
-                x="P90:Q",
-                text="TextLabel:N",
-                color=alt.condition(alt.datum.IsOptimal, alt.value("#10B981"), alt.value("#CBD5E1")),
-            )
+                dots = base.mark_circle(size=140, stroke="#0F172A", strokeWidth=1.5).encode(
+                    x="Avg:Q",
+                    color=alt.condition(alt.datum.IsOptimal, alt.value("#FACC15"), alt.value("#E2E8F0")),
+                    tooltip=tooltips,
+                )
 
-            chart = (spread + dots + labels).properties(height=210).configure_view(strokeWidth=0)
-            st.altair_chart(chart, use_container_width=True)
+                labels = base.mark_text(align="left", dx=8, fontSize=12, fontWeight="bold").encode(
+                    x="P90:Q",
+                    text="TextLabel:N",
+                    color=alt.condition(alt.datum.IsOptimal, alt.value("#10B981"), alt.value("#CBD5E1")),
+                )
 
-          # --- Ternary Ratio Heatmap Triangle (Altair) ---
-            st.markdown("#### 🔺 Troop Ratio Damage Heatmap")
-            h_tri = math.sqrt(3.0) / 2.0
+                chart = (spread + dots + labels).properties(height=300).configure_view(strokeWidth=0)
+                st.altair_chart(chart, use_container_width=True)
 
-            # Extract per-sqrt(troop) damage weight from the verified Optimal Monte Carlo run
-            c_weights = np.array([
-                (opt_res["class_avg"][i] / math.sqrt(opt_troops[i])) if opt_troops[i] > 0 else 0.0
-                for i in range(3)
-            ], dtype=float)
-            opt_score = max(1.0, float(opt_res["avg_damage"]))
+            # --- Right Column: Ternary Ratio Heatmap Triangle ---
+            with col_tri:
+                st.markdown("#### 🔺 Troop Ratio Heatmap")
+                h_tri = math.sqrt(3.0) / 2.0
 
-            # Build 2%-step ternary grid: Inf=(0,0), Cav=(1,0), Arc=(0.5, h_tri)
-            step = 2
-            grid_rows = []
-            for p_inf in range(0, 101, step):
-                for p_cav in range(0, 101 - p_inf, step):
-                    p_arc = 100 - p_inf - p_cav
-                    tr_i = bt_march_size * (p_inf / 100.0)
-                    tr_c = bt_march_size * (p_cav / 100.0)
-                    tr_a = bt_march_size * (p_arc / 100.0)
-                    dmg = (
-                        c_weights[0] * math.sqrt(tr_i)
-                        + c_weights[1] * math.sqrt(tr_c)
-                        + c_weights[2] * math.sqrt(tr_a)
-                    )
-                    pct_opt = (dmg / opt_score) * 100.0
-                    x_pos = (p_cav / 100.0) + 0.5 * (p_arc / 100.0)
-                    y_pos = (p_arc / 100.0) * h_tri
-                    grid_rows.append({
-                        "x": x_pos, "y": y_pos,
-                        "Ratio": f"{p_inf}% / {p_cav}% / {p_arc}%",
-                        "Damage": dmg,
-                        "PctOpt": pct_opt,
-                    })
+                c_weights = np.array([
+                    (opt_res["class_avg"][i] / math.sqrt(opt_troops[i])) if opt_troops[i] > 0 else 0.0
+                    for i in range(3)
+                ], dtype=float)
+                opt_score = max(1.0, float(opt_res["avg_damage"]))
 
-            df_tri = pd.DataFrame(grid_rows)
+                step = 2
+                grid_rows = []
+                for p_inf in range(0, 101, step):
+                    for p_cav in range(0, 101 - p_inf, step):
+                        p_arc = 100 - p_inf - p_cav
+                        tr_i = bt_march_size * (p_inf / 100.0)
+                        tr_c = bt_march_size * (p_cav / 100.0)
+                        tr_a = bt_march_size * (p_arc / 100.0)
+                        dmg = (
+                            c_weights[0] * math.sqrt(tr_i)
+                            + c_weights[1] * math.sqrt(tr_c)
+                            + c_weights[2] * math.sqrt(tr_a)
+                        )
+                        grid_rows.append({
+                            "x": (p_cav / 100.0) + 0.5 * (p_arc / 100.0),
+                            "y": (p_arc / 100.0) * h_tri,
+                            "Ratio": f"{p_inf}% / {p_cav}% / {p_arc}%",
+                            "Damage": dmg,
+                            "PctOpt": (dmg / opt_score) * 100.0,
+                        })
 
-            # Optimal point coordinates
-            opt_x = (opt_pcts[1] / 100.0) + 0.5 * (opt_pcts[2] / 100.0)
-            opt_y = (opt_pcts[2] / 100.0) * h_tri
-            df_opt_pt = pd.DataFrame([{
-                "x": opt_x, "y": opt_y,
-                "Ratio": f"🏆 Optimal ({opt_pcts[0]:.1f}% / {opt_pcts[1]:.1f}% / {opt_pcts[2]:.1f}%)",
-                "Damage": opt_score,
-                "PctOpt": 100.0,
-            }])
+                df_tri = pd.DataFrame(grid_rows)
 
-            # Outer triangle border & vertex labels
-            df_border = pd.DataFrame([
-                {"x": 0.0, "y": 0.0, "ord": 1},
-                {"x": 1.0, "y": 0.0, "ord": 2},
-                {"x": 0.5, "y": h_tri, "ord": 3},
-                {"x": 0.0, "y": 0.0, "ord": 4},
-            ])
-            df_corners = pd.DataFrame([
-                {"x": 0.5,  "y": h_tri + 0.045, "label": "Archers (100%)"},
-                {"x": -0.02, "y": -0.055,       "label": "Infantry (100%)"},
-                {"x": 1.02,  "y": -0.055,       "label": "Cavalry (100%)"},
-            ])
+                df_opt_pt = pd.DataFrame([{
+                    "x": (opt_pcts[1] / 100.0) + 0.5 * (opt_pcts[2] / 100.0),
+                    "y": (opt_pcts[2] / 100.0) * h_tri,
+                    "Ratio": f"🏆 Optimal ({opt_pcts[0]:.1f}% / {opt_pcts[1]:.1f}% / {opt_pcts[2]:.1f}%)",
+                    "Damage": opt_score,
+                }])
 
-            x_enc = alt.X("x:Q", scale=alt.Scale(domain=[-0.12, 1.12]), axis=None)
-            y_enc = alt.Y("y:Q", scale=alt.Scale(domain=[-0.10, h_tri + 0.10]), axis=None)
+                df_border = pd.DataFrame([
+                    {"x": 0.0, "y": 0.0, "ord": 1},
+                    {"x": 1.0, "y": 0.0, "ord": 2},
+                    {"x": 0.5, "y": h_tri, "ord": 3},
+                    {"x": 0.0, "y": 0.0, "ord": 4},
+                ])
+                df_corners = pd.DataFrame([
+                    {"x": 0.5,   "y": h_tri + 0.05, "label": "Archers (100%)"},
+                    {"x": -0.02, "y": -0.06,        "label": "Infantry (100%)"},
+                    {"x": 1.02,  "y": -0.06,        "label": "Cavalry (100%)"},
+                ])
 
-            heat = alt.Chart(df_tri).mark_circle(size=52, opacity=0.95).encode(
-                x=x_enc, y=y_enc,
-                color=alt.Color(
-                    "Damage:Q",
-                    scale=alt.Scale(scheme="inferno"),
-                    legend=alt.Legend(title="Avg Damage", format="~s")
-                ),
-                tooltip=[
-                    alt.Tooltip("Ratio:N", title="I / C / A"),
-                    alt.Tooltip("Damage:Q", format=",.0f", title="Est. Damage"),
-                    alt.Tooltip("PctOpt:Q", format=".1f", title="% of Optimal"),
-                ],
-            )
+                x_enc = alt.X("x:Q", scale=alt.Scale(domain=[-0.14, 1.14]), axis=None)
+                y_enc = alt.Y("y:Q", scale=alt.Scale(domain=[-0.11, h_tri + 0.11]), axis=None)
 
-            border = alt.Chart(df_border).mark_line(color="#94A3B8", strokeWidth=1.5).encode(
-                x=x_enc, y=y_enc, order="ord:O"
-            )
+                heat = alt.Chart(df_tri).mark_circle(size=42, opacity=0.95).encode(
+                    x=x_enc, y=y_enc,
+                    color=alt.Color(
+                        "Damage:Q",
+                        scale=alt.Scale(scheme="inferno"),
+                        legend=alt.Legend(title="Damage", format="~s", orient="right")
+                    ),
+                    tooltip=[
+                        alt.Tooltip("Ratio:N", title="I / C / A"),
+                        alt.Tooltip("Damage:Q", format=",.0f", title="Est. Damage"),
+                        alt.Tooltip("PctOpt:Q", format=".1f", title="% of Optimal"),
+                    ],
+                )
 
-            corners = alt.Chart(df_corners).mark_text(
-                color="#E2E8F0", fontSize=12, fontWeight="bold"
-            ).encode(x=x_enc, y=y_enc, text="label:N")
+                border = alt.Chart(df_border).mark_line(color="#94A3B8", strokeWidth=1.5).encode(
+                    x=x_enc, y=y_enc, order="ord:O"
+                )
 
-            opt_marker = alt.Chart(df_opt_pt).mark_point(
-                shape="diamond", size=190, filled=True,
-                color="#FFFFFF", stroke="#0F172A", strokeWidth=2
-            ).encode(
-                x=x_enc, y=y_enc,
-                tooltip=[
-                    alt.Tooltip("Ratio:N", title="Formation"),
-                    alt.Tooltip("Damage:Q", format=",.0f", title="Avg Damage"),
-                ],
-            )
+                corners = alt.Chart(df_corners).mark_text(
+                    color="#E2E8F0", fontSize=11, fontWeight="bold"
+                ).encode(x=x_enc, y=y_enc, text="label:N")
 
-            tri_chart = (heat + border + corners + opt_marker).properties(
-                width=460, height=400
-            ).configure_view(strokeWidth=0)
-            st.altair_chart(tri_chart, use_container_width=False)
+                opt_marker = alt.Chart(df_opt_pt).mark_point(
+                    shape="diamond", size=170, filled=True,
+                    color="#FFFFFF", stroke="#0F172A", strokeWidth=2
+                ).encode(
+                    x=x_enc, y=y_enc,
+                    tooltip=[
+                        alt.Tooltip("Ratio:N", title="Formation"),
+                        alt.Tooltip("Damage:Q", format=",.0f", title="Avg Damage"),
+                    ],
+                )
+
+                tri_chart = (heat + border + corners + opt_marker).properties(
+                    width=360, height=320
+                ).configure_view(strokeWidth=0)
+                st.altair_chart(tri_chart, use_container_width=False)
+
 
 
             # 2. Lead Hero Trio Sweep
