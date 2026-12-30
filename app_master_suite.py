@@ -115,10 +115,21 @@ def load_governor_gear_atlas():
     gov_costs_vision = [0, 0, 0, 0, 0, 45, 50, 60, 70, 40, 50, 60, 70, 85, 100, 40, 40, 45, 45, 45, 55, 55, 55, 55, 75, 80, 85, 120, 140, 160, 180, 220, 230, 240, 250, 300, 320, 340, 360, 430, 460, 490, 520, 570, 600, 630, 660, 720, 770, 810, 850, 910, 970, 1030, 1090, 1110, 1140, 1170, 1210]
     gov_stat_deltas = [0.0, 9.35, 3.40, 4.25, 4.25, 4.25, 4.25, 4.25, 2.89, 2.89, 2.89, 2.89, 2.89, 2.89, 2.89, 2.55, 2.55, 2.55, 2.55, 2.55, 2.55, 2.55, 2.55, 2.55, 2.55, 2.55, 2.55, 2.55, 2.55, 2.55, 2.50, 2.50, 2.50, 2.50, 2.50, 2.50, 2.50, 2.50, 2.50, 2.50, 2.50, 2.50, 2.50, 2.75, 2.75, 2.75, 2.75, 2.75, 2.75, 2.75, 2.75, 3.00, 3.00, 3.00, 3.00, 3.00, 3.00, 3.00, 3.00]
     gov_set_bonuses = [0.0, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.0, 5.0, 5.0, 6.0, 6.0, 6.0, 6.0, 7.0, 7.0, 7.0, 7.0, 8.0, 8.0, 8.0, 8.0, 9.0, 9.0, 9.0, 9.0, 10.0, 10.0, 10.0, 10.0, 12.0, 12.0, 12.0, 12.0, 14.0, 14.0, 14.0, 14.0, 16.5, 16.5, 16.5, 16.5, 19.5, 19.5, 19.5, 19.5, 23.0, 23.0, 23.0, 23.0, 26.5, 26.5, 26.5, 26.5, 30.0, 30.0, 30.0, 30.0]
+    gov_score_deltas = [
+        0, 1125, 1875, 3000, 4500, 5100, 5400,
+        3230, 3230, 3225, 3225, 3440, 3440, 4085, 4085,
+        6250, 6250, 6250, 6250, 6250, 6250, 6250, 6250, 6250, 6250, 6250, 6250,
+        9040, 9000, 9000, 9000,
+        12000, 12000, 12000, 12000, 15000, 15000, 15000, 15000,
+        20000, 20000, 20000, 20000, 25000, 25000, 25000, 25000,
+        30000, 30000, 30000, 30000, 35000, 35000, 35000, 35000,
+        40000, 40000, 40000, 40000
+    ]
 
     return {
         "names": gov_tier_names, "satin": gov_costs_satin, "threads": gov_costs_threads,
-        "vision": gov_costs_vision, "deltas": gov_stat_deltas, "set_bonuses": gov_set_bonuses
+        "vision": gov_costs_vision, "deltas": gov_stat_deltas, "set_bonuses": gov_set_bonuses,
+        "score_deltas": gov_score_deltas
     }
 
 def load_charm_cost_atlas():
@@ -130,27 +141,32 @@ def load_charm_cost_atlas():
     base_guides  = [0, 5, 40, 60, 80, 100, 120, 140, 200, 300, 420, 560, 580, 610, 645, 685, 730, 780, 835, 895, 960, 1030, 1105]
     base_designs = [0, 5, 15, 40, 100, 200, 300, 400, 400, 400, 420, 420, 600, 780, 960, 1140, 1320, 1500, 1680, 1860, 2040, 2220, 2400]
     base_deltas  = [0.0, 9.0, 3.0, 4.0, 3.0, 6.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0]
+    base_scores  = [0, 625, 1250, 3125, 8750, 11250, 12500, 12500, 13000, 14000, 15000, 16000, 18000, 21000, 24000, 27000, 30000, 33000, 36000, 39000, 42000, 45000, 48000]
 
-    names, guides, designs, deltas = [], [], [], []
+    names, guides, designs, deltas, scores = [], [], [], [], []
 
     for lvl in range(6):  # Levels 0 through 5 (whole steps)
         names.append(f"Lv {lvl}")
         guides.append(base_guides[lvl])
         designs.append(base_designs[lvl])
         deltas.append(base_deltas[lvl])
+        scores.append(base_scores[lvl])
 
     for target_lvl in range(6, 23):  # Levels 6 through 22 (split into 5ths)
         g_step = base_guides[target_lvl] / 5.0
         d_step = base_designs[target_lvl] / 5.0
         s_step = base_deltas[target_lvl] / 5.0
+        sc_step = base_scores[target_lvl] / 5.0
         for sub in range(1, 6):
             label = f"Lv {target_lvl}" if sub == 5 else f"Lv {target_lvl - 1}.{sub}"
             names.append(label)
             guides.append(int(round(g_step)))
             designs.append(int(round(d_step)))
             deltas.append(s_step)
+            scores.append(int(round(sc_step)))
 
-    return {"names": names, "guides": guides, "designs": designs, "deltas": deltas}
+    return {"names": names, "guides": guides, "designs": designs, "deltas": deltas, "scores": scores}
+
 
 
 def get_hero_gear_stat(tier, level):
@@ -1384,8 +1400,11 @@ else:
 
         def pull_w1_to_bear_cb():
             """Copies Wave 1 stats, leads, widgets, tier/TG, and joiners into Bear Trap inputs."""
-            st.session_state["bt_tier"] = int(st.session_state.get("s_wtier_0", 10))
-            st.session_state["bt_tg"] = int(st.session_state.get("s_wtg_0", 5))
+            w1_t = int(st.session_state.get("s_wtier_0", 10))
+            w1_tg = int(st.session_state.get("s_wtg_0", 5))
+            for cls_k in ("inf", "cav", "arc"):
+                st.session_state[f"bt_tier_{cls_k}"] = w1_t
+                st.session_state[f"bt_tg_{cls_k}"] = w1_tg
             st.session_state["bt_l1"] = st.session_state.get("s_wl1_0", "None")
             st.session_state["bt_l2"] = st.session_state.get("s_wl2_0", "None")
             st.session_state["bt_l3"] = st.session_state.get("s_wl3_0", "None")
@@ -1398,6 +1417,8 @@ else:
                 st.session_state[f"bt_{sc}"] = float(st.session_state.get(f"s_{sc}_0", 900.0))
             st.session_state["bt_from_report"] = bool(st.session_state.get("s_w1_from_report", True))
             st.session_state["sync_notice"] = "✅ Pulled Wave 1 stats, heroes & widgets into Bear Trap Optimizer."
+
+            
 
         bt_top1, bt_top2 = st.columns([2, 1])
         with bt_top1:
@@ -1418,25 +1439,35 @@ else:
 
         with bt_left:
             st.markdown("#### 🏹 March & Trap Settings")
-            bc1, bc2, bc3, bc4, bc5 = st.columns(5)
+            bc1, bc2, bc3 = st.columns(3)
             bt_march_size = bc1.number_input("March / Rally Size", min_value=10000, value=150000, step=10000, key="bt_march_size")
-            bt_tier = bc2.selectbox("Troop Tier", range(1, 12), index=9, key="bt_tier")
-            bt_tg = bc3.selectbox("TG Level", range(0, 9), index=5, key="bt_tg")
-            bt_trap_lvl = bc4.selectbox("Trap Enhancement Lv", range(0, 6), index=5, key="bt_trap_lvl", help="Lv 5 = +25% additive Attack.")
-            bt_valora = bc5.selectbox("Valora Buff %", [0, 2, 4, 6, 9, 12, 15, 18, 21, 24, 27, 30], index=0, key="bt_valora", help="Hunter Instinct (Lv 0–11): +0% to +30% Bear Hunt Damage Points.")
+            bt_trap_lvl = bc2.selectbox("Trap Enhancement Lv", range(0, 6), index=5, key="bt_trap_lvl", help="Lv 5 = +25% additive Attack.")
+            bt_valora = bc3.selectbox("Valora Buff %", [0, 2, 4, 6, 9, 12, 15, 18, 21, 24, 27, 30], index=0, key="bt_valora", help="Hunter Instinct (Lv 0–11): +0% to +30% Bear Hunt Damage Points.")
 
-
-            st.markdown("#### 📊 Rally Leader Offensive Stats (Attack & Lethality Only)")
+            st.markdown("#### 📊 Rally Leader Troop Levels & Offensive Stats")
             bs1, bs2, bs3 = st.columns(3)
             with bs1:
+                t1, g1 = st.columns(2)
+                bt_tier_inf = t1.selectbox("Inf Tier", range(1, 12), index=9, key="bt_tier_inf")
+                bt_tg_inf   = g1.selectbox("Inf TG",   range(0, 9),  index=5, key="bt_tg_inf")
                 bt_ia = st.number_input("Inf Atk %", value=974.0, key="bt_ia")
                 bt_il = st.number_input("Inf Let %", value=686.6, key="bt_il")
             with bs2:
+                t2, g2 = st.columns(2)
+                bt_tier_cav = t2.selectbox("Cav Tier", range(1, 12), index=9, key="bt_tier_cav")
+                bt_tg_cav   = g2.selectbox("Cav TG",   range(0, 9),  index=5, key="bt_tg_cav")
                 bt_ca = st.number_input("Cav Atk %", value=825.7, key="bt_ca")
                 bt_cl = st.number_input("Cav Let %", value=594.9, key="bt_cl")
             with bs3:
+                t3, g3 = st.columns(2)
+                bt_tier_arc = t3.selectbox("Arc Tier", range(1, 12), index=9, key="bt_tier_arc")
+                bt_tg_arc   = g3.selectbox("Arc TG",   range(0, 9),  index=5, key="bt_tg_arc")
                 bt_aa = st.number_input("Arc Atk %", value=916.0, key="bt_aa")
                 bt_al = st.number_input("Arc Let %", value=718.4, key="bt_al")
+
+            bt_tier = [bt_tier_inf, bt_tier_cav, bt_tier_arc]
+            bt_tg   = [bt_tg_inf,   bt_tg_cav,   bt_tg_arc]
+
 
             bt_from_report = st.checkbox(
                 "Stats above already include the baseline Lead Heroes & Rally Widgets",
@@ -1868,6 +1899,69 @@ else:
         with prec_col:
             mc_precision = st.slider("Simulation Precision (Monte Carlo Runs)", 20, 250, 100, step=10, key="g_precision_slider")
 
+        def auto_gen_balanced_opp_cb():
+            """Generates a balanced rival matched to your stats, tier/TG, and march size."""
+            role = st.session_state.get("g_opt_role", "Rally Attacker")
+            diff_lbl = st.session_state.get("g_opp_diff", "Equal Peer (1.00×)")
+            mult = 1.10 if "+10%" in diff_lbl else (0.90 if "-10%" in diff_lbl else 1.00)
+
+            my_tr_total = max(100000, int(
+                st.session_state.get("g_my_inf", 92887)
+                + st.session_state.get("g_my_cav", 37154)
+                + st.session_state.get("g_my_arc", 55731)
+            ))
+
+            # Assign standard meta ratio & heroes for the opposite role
+            if role == "Rally Attacker":
+                # Rival is a balanced Garrison Defender (60 / 20 / 20)
+                ratio = (0.60, 0.20, 0.20)
+                pref_leads = ["Alcar", "Sophie", "Vivian"]
+                pref_joiners = ["Howard", "Howard", "Gordon", "Gordon"]
+            else:
+                # Rival is a balanced Rally Attacker (50 / 15 / 35)
+                ratio = (0.50, 0.15, 0.35)
+                pref_leads = ["Amadeus", "Petra", "Rosa"]
+                pref_joiners = ["Chenko", "Chenko", "Amane", "Amane"]
+
+            st.session_state["g_opp_tier"] = int(st.session_state.get("g_my_tier", 10))
+            st.session_state["g_opp_tg"] = int(st.session_state.get("g_my_tg", 5))
+            st.session_state["g_opp_inf"] = int(round(my_tr_total * ratio[0]))
+            st.session_state["g_opp_cav"] = int(round(my_tr_total * ratio[1]))
+            st.session_state["g_opp_arc"] = my_tr_total - st.session_state["g_opp_inf"] - st.session_state["g_opp_cav"]
+
+            for idx_h, h_pref in enumerate(pref_leads, 1):
+                fallback_h = st.session_state.get(f"g_my_h{idx_h}", "None")
+                st.session_state[f"g_opp_h{idx_h}"] = h_pref if h_pref in hero_db else fallback_h
+                st.session_state[f"g_opp_w{idx_h}"] = int(st.session_state.get(f"g_my_w{idx_h}", 10))
+
+            for idx_j, j_pref in enumerate(pref_joiners, 1):
+                st.session_state[f"g_opp_j{idx_j}"] = j_pref if j_pref in hero_db else "None"
+
+            for sc in STAT_CODES:
+                my_val = float(st.session_state.get(f"g_my_{sc}", 900.0))
+                st.session_state[f"g_opp_{sc}"] = round(my_val * mult, 1)
+
+            st.session_state["g_opp_from_report"] = bool(st.session_state.get("g_my_from_report", True))
+            st.session_state["sync_notice"] = f"⚖️ Auto-generated balanced {diff_lbl} opponent matched to your deployment."
+
+        opp_gen1, opp_gen2 = st.columns([1.2, 1.8])
+        with opp_gen1:
+            st.selectbox(
+                "Auto-Opponent Scaling",
+                ["Equal Peer (1.00×)", "Tougher Rival (+10%)", "Softer Target (-10%)"],
+                index=0,
+                key="g_opp_diff",
+                help="Equal Peer (1.00×) gives the cleanest 50/50 marginal stat ROI."
+            )
+        with opp_gen2:
+            st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+            st.button(
+                "⚖️ Auto-Generate Balanced Opponent from My Stats",
+                on_click=auto_gen_balanced_opp_cb,
+                use_container_width=True
+            )
+
+
         ctx_exp1, ctx_exp2 = st.columns(2)
 
         with ctx_exp1:
@@ -2259,6 +2353,21 @@ else:
                 imp_c3.metric("Your Avg Survivors", f"{after_my_surv:,.0f}", f"{after_my_surv - before_my_surv:+,.0f} Troops")
                 imp_c4.metric("Rival Avg Survivors", f"{after_opp_surv:,.0f}", f"{after_opp_surv - before_opp_surv:+,.0f} Enemy Troops", delta_color="inverse")
 
+                total_hg_hammers = sum(sum(c.get("Forgehammer", 0) for c in best_piece_costs[t].values()) for t in ["infantry", "cavalry", "archer"])
+                total_hg_mithril = sum(sum(c.get("Mithril", 0) for c in best_piece_costs[t].values()) for t in ["infantry", "cavalry", "archer"])
+                total_hg_kvk_pts = (total_hg_hammers * 4000) + (total_hg_mithril * 40000)
+
+                st.markdown("### 🏆 KvK Prep Event Value (Hero Gear)")
+                kvk_h1, kvk_h2, kvk_h3 = st.columns(3)
+                kvk_h1.metric("Total KvK Prep Points", f"{total_hg_kvk_pts:,.0f}")
+                kvk_h2.metric("Best Prep Day", "Day 4 or Day 5", "Hero Dev / Power Boost", delta_color="off")
+                kvk_h3.metric(
+                    "Points Breakdown",
+                    f"{total_hg_hammers:,} Hammers | {total_hg_mithril:,} Mithril",
+                    "4k/Hammer · 40k/Mithril",
+                    delta_color="off"
+                )
+
                 grouped_data = []
                 for troop in ["infantry", "cavalry", "archer"]:
                     for slot in ["Helm", "Gloves", "Chest", "Boots"]:
@@ -2266,17 +2375,29 @@ else:
                         if old_s != new_s:
                             old_final = get_piece_effective_stat(**old_s)
                             new_final = get_piece_effective_stat(**new_s)
+                            p_cost = best_piece_costs[troop][slot]
+                            p_kvk = (p_cost.get("Forgehammer", 0) * 4000) + (p_cost.get("Mithril", 0) * 40000)
                             grouped_data.append({
                                 "Gear Piece": f"{troop.capitalize()} {slot} ({stat_type_map[slot]})",
                                 "Tier Change": f"{old_s['tier']} ➔ {new_s['tier']}" if old_s['tier'] != new_s['tier'] else "—",
                                 "Level Change": f"{old_s['lvl']} ➔ {new_s['lvl']} (+{new_s['lvl'] - old_s['lvl']})" if old_s['lvl'] != new_s['lvl'] else "—",
                                 "Mastery Change": f"{old_s['mastery']} ➔ {new_s['mastery']} (+{new_s['mastery'] - old_s['mastery']})" if old_s['mastery'] != new_s['mastery'] else "—",
-                                "Total Cost Spent": ", ".join([f"{v:,.0f} {k}" for k, v in best_piece_costs[troop][slot].items()]),
-                                "Net Stat Gain": f"+{(new_final - old_final):.2f}% {stat_type_map[slot]}"
+                                "Total Cost Spent": ", ".join([f"{v:,.0f} {k}" for k, v in p_cost.items()]),
+                                "Net Stat Gain": f"+{(new_final - old_final):.2f}% {stat_type_map[slot]}",
+                                "KvK Prep Pts": f"{p_kvk:,.0f}" if p_kvk > 0 else "—"
                             })
 
                 st.subheader("📋 Consolidated Gear Upgrade Plan")
                 st.dataframe(pd.DataFrame(grouped_data), hide_index=True, use_container_width=True)
+
+                with st.expander(f"📜 Chronological Step-by-Step Sequence ({len(best_overall_roadmap)} Steps)", expanded=False):
+                    st.dataframe(pd.DataFrame([{
+                        "Step #": idx_s, "Action": item["label"],
+                        "Stat Gain": f"+{item['stat_delta']:.2f}% {stat_type_map[item['slot']]}",
+                        "Material Cost": ", ".join([f"{v:,.0f} {k}" for k, v in item["cost"].items() if v > 0]),
+                        "KvK Pts": f"{(item['cost'].get('Forgehammer', 0) * 4000 + item['cost'].get('Mithril', 0) * 40000):,.0f}"
+                    } for idx_s, item in enumerate(best_overall_roadmap, 1)]), hide_index=True, use_container_width=True)
+
 
                 with st.expander(f"📜 Chronological Step-by-Step Sequence ({len(best_overall_roadmap)} Steps)", expanded=False):
                     st.dataframe(pd.DataFrame([{
@@ -2351,6 +2472,8 @@ else:
                 charms_roadmap = []
                 accumulated_gains = {t: [0.0] * 6 for t in ["infantry", "cavalry", "archer"]}
                 accumulated_costs = {t: [{"Guides": 0, "Designs": 0} for _ in range(6)] for t in ["infantry", "cavalry", "archer"]}
+                accumulated_scores = {t: [0] * 6 for t in ["infantry", "cavalry", "archer"]}
+
 
                 def get_class_charm_total_pct(charm_list):
                     return sum(sum(charm_atlas["deltas"][:lvl + 1]) for lvl in charm_list)
@@ -2411,6 +2534,7 @@ else:
                     accumulated_gains[winner["troop"]][winner["slot"]] += winner["stat_delta"]
                     accumulated_costs[winner["troop"]][winner["slot"]]["Guides"] += winner["cost_g"]
                     accumulated_costs[winner["troop"]][winner["slot"]]["Designs"] += winner["cost_d"]
+                    accumulated_scores[winner["troop"]][winner["slot"]] += charm_atlas["scores"][winner["next_lvl"]]
                     charms_roadmap.append(winner)
 
                 ch_progress.progress(0.90)
@@ -2426,20 +2550,33 @@ else:
                     c_imp3.metric("Your Avg Survivors", f"{ch_after_my_surv:,.0f}", f"{ch_after_my_surv - ch_before_my_surv:+,.0f} Troops")
                     c_imp4.metric("Rival Avg Survivors", f"{ch_after_opp_surv:,.0f}", f"{ch_after_opp_surv - ch_before_opp_surv:+,.0f} Enemy Troops", delta_color="inverse")
 
+                    total_ch_score = sum(sum(accumulated_scores[t]) for t in ["infantry", "cavalry", "archer"])
+                    total_ch_kvk_pts = total_ch_score * 70
+
+                    st.markdown("### 🏆 KvK Prep Event Value (Charms)")
+                    kvk_c1, kvk_c2, kvk_c3 = st.columns(3)
+                    kvk_c1.metric("Total KvK Prep Points", f"{total_ch_kvk_pts:,.0f}")
+                    kvk_c2.metric("Charm Max Score Gained", f"+{total_ch_score:,.0f}", "70 pts per +1 Score", delta_color="off")
+                    kvk_c3.metric("Best Prep Days", "Day 1, Day 3, or Day 4", "Construction / Skills / Hero Dev", delta_color="off")
+
                     consolidated_rows = []
                     for troop in ["infantry", "cavalry", "archer"]:
                         for slot_idx in range(6):
                             start_l, end_l = starting_levels[troop][slot_idx], running_charms[troop][slot_idx]
                             if start_l != end_l:
                                 costs = accumulated_costs[troop][slot_idx]
+                                sc_gain = accumulated_scores[troop][slot_idx]
                                 consolidated_rows.append({
                                     "Charm Piece Target": f"{troop.capitalize()} Charm Slot #{slot_idx + 1}",
                                     "Level Transition": f"{charm_names[start_l]} ➔ {charm_names[end_l]} (+{end_l - start_l} steps)",
                                     "Total Resource Allocation": f"{costs['Guides']:,} Guides, {costs['Designs']:,} Designs",
-                                    "Stat Gain Yield": f"+{accumulated_gains[troop][slot_idx]:.2f}% Leth & HP"
+                                    "Stat Gain Yield": f"+{accumulated_gains[troop][slot_idx]:.2f}% Leth & HP",
+                                    "Charm Score": f"+{sc_gain:,}",
+                                    "KvK Prep Pts": f"{sc_gain * 70:,.0f}"
                                 })
                     st.subheader("📋 Consolidated Charm Upgrade Action Plan")
                     st.dataframe(pd.DataFrame(consolidated_rows), hide_index=True, use_container_width=True)
+
 
                     r_ch1, r_ch2 = st.columns(2)
                     r_ch1.metric("Remaining Charm Guides", f"{ch_wallet['Guides']:,}")
@@ -2583,6 +2720,8 @@ else:
                 gov_roadmap = []
                 accumulated_gains = {t: [0.0, 0.0] for t in ["infantry", "cavalry", "archer"]}
                 accumulated_costs = {t: [{"Satin": 0, "Threads": 0, "Vision": 0} for _ in range(2)] for t in ["infantry", "cavalry", "archer"]}
+                accumulated_scores = {t: [0, 0] for t in ["infantry", "cavalry", "archer"]}
+
 
                 def get_gov_set_bonuses(gov_state):
                     all_6 = list(gov_state["infantry"]) + list(gov_state["cavalry"]) + list(gov_state["archer"])
@@ -2697,6 +2836,7 @@ else:
                     accumulated_costs[winner["troop"]][winner["slot"]]["Satin"] += winner["cost_s"]
                     accumulated_costs[winner["troop"]][winner["slot"]]["Threads"] += winner["cost_t"]
                     accumulated_costs[winner["troop"]][winner["slot"]]["Vision"] += winner["cost_v"]
+                    accumulated_scores[winner["troop"]][winner["slot"]] += gov_atlas["score_deltas"][winner["next_lvl"]]
                     gov_roadmap.append(winner)
 
                 gv_progress.progress(0.90)
@@ -2712,12 +2852,22 @@ else:
                     g_imp3.metric("Your Avg Survivors", f"{gv_after_my_surv:,.0f}", f"{gv_after_my_surv - gv_before_my_surv:+,.0f} Troops")
                     g_imp4.metric("Rival Avg Survivors", f"{gv_after_opp_surv:,.0f}", f"{gv_after_opp_surv - gv_before_opp_surv:+,.0f} Enemy Troops", delta_color="inverse")
 
+                    total_gv_score = sum(sum(accumulated_scores[t]) for t in ["infantry", "cavalry", "archer"])
+                    total_gv_kvk_pts = total_gv_score * 36
+
+                    st.markdown("### 🏆 KvK Prep Event Value (Governor Gear)")
+                    kvk_g1, kvk_g2, kvk_g3 = st.columns(3)
+                    kvk_g1.metric("Total KvK Prep Points", f"{total_gv_kvk_pts:,.0f}")
+                    kvk_g2.metric("Gov Gear Max Score Gained", f"+{total_gv_score:,.0f}", "36 pts per +1 Score", delta_color="off")
+                    kvk_g3.metric("Best Prep Day", "Day 5 ONLY", "Power Boost — Hold Satin/Threads/Vision!", delta_color="off")
+
                     consolidated_rows = []
                     for troop in ["infantry", "cavalry", "archer"]:
                         for slot_idx in range(2):
                             start_l, end_l = starting_gov[troop][slot_idx], running_gov[troop][slot_idx]
                             if start_l != end_l:
                                 costs = accumulated_costs[troop][slot_idx]
+                                sc_gain = accumulated_scores[troop][slot_idx]
                                 c_parts = [f"{costs['Satin']:,} Satin"]
                                 if costs['Threads'] > 0: c_parts.append(f"{costs['Threads']:,} Threads")
                                 if costs['Vision'] > 0: c_parts.append(f"{costs['Vision']:,} Vision")
@@ -2725,7 +2875,9 @@ else:
                                     "Target Piece": f"{troop.capitalize()} Piece #{slot_idx + 1}",
                                     "Tier Jump": f"{gov_names[start_l]} ➔ {gov_names[end_l]} (+{end_l - start_l} Tiers)",
                                     "Required Resources": ", ".join(c_parts),
-                                    "Base Stat Yield": f"+{accumulated_gains[troop][slot_idx]:.2f}% Atk & Def"
+                                    "Base Stat Yield": f"+{accumulated_gains[troop][slot_idx]:.2f}% Atk & Def",
+                                    "Gear Score": f"+{sc_gain:,}",
+                                    "KvK Prep Pts": f"{sc_gain * 36:,.0f}"
                                 })
                     st.subheader("📋 Consolidated Governor Upgrade Action Plan")
                     st.dataframe(pd.DataFrame(consolidated_rows), hide_index=True, use_container_width=True)
@@ -3341,7 +3493,21 @@ else:
                         "After Win %": f"{a_m['win']:.1f}% ({a_m['win'] - b_m['win']:+.1f}%)",
                         "Your Survivors": f"{a_m['my_surv']:,.0f} ({a_m['my_surv'] - b_m['my_surv']:+,.0f})",
                     })
-
+                hg_kvk_dump = ((int(inv_hammers) - hg_wallet["Forgehammer"]) * 4000) + ((int(inv_mithril) - hg_wallet["Mithril"]) * 40000)
+                ch_score_dump = sum(
+                    sum(charm_atlas["scores"][orig_charms[t][i] + 1 : active_charms[t][i] + 1])
+                    for t in troop_list for i in range(6)
+                )
+                gv_score_dump = sum(
+                    sum(gov_atlas["score_deltas"][orig_gov[t][i] + 1 : active_gov[t][i] + 1])
+                    for t in troop_list for i in range(2)
+                )
+                kvk_dump = {
+                    "hero_gear": hg_kvk_dump,
+                    "charms": ch_score_dump * 70,
+                    "gov_gear": gv_score_dump * 36,
+                    "total": hg_kvk_dump + (ch_score_dump * 70) + (gv_score_dump * 36),
+                }
                 dump_summary = {
                     "before_win": before_win, "after_win": after_win,
                     "before_my": before_my, "after_my": after_my,
@@ -3350,7 +3516,9 @@ else:
                     "stat_deltas": active_mat - orig_mat,
                     "upgrades": up_rows,
                     "rem_hg": hg_wallet, "rem_ch": ch_wallet, "rem_gv": gv_wallet,
+                    "kvk_dump": kvk_dump,
                     "proj_json": json.dumps(proj_inv, indent=4)
+                    
                 }
 
             # =============================================================
@@ -3496,6 +3664,15 @@ else:
                 dm2.metric("After Weighted Win %", f"{ds['after_win']:.1f}%", f"{ds['after_win'] - ds['before_win']:+.1f}% Win Chance")
                 dm3.metric("Your Weighted Survivors", f"{ds['after_my']:,.0f}", f"{ds['after_my'] - ds['before_my']:+,.0f} Troops")
                 dm4.metric("Rival Weighted Survivors", f"{ds['after_opp']:,.0f}", f"{ds['after_opp'] - ds['before_opp']:+,.0f} Enemy Troops", delta_color="inverse")
+                if "kvk_dump" in ds:
+                    kd = ds["kvk_dump"]
+                    st.markdown("#### 🏆 Projected Combined KvK Prep Points (Full Bag Dump)")
+                    kd1, kd2, kd3, kd4 = st.columns(4)
+                    kd1.metric("Combined KvK Points", f"{kd['total']:,.0f}")
+                    kd2.metric("Charms (Days 1 / 3 / 4)", f"{kd['charms']:,.0f}")
+                    kd3.metric("Hero Gear (Days 4 / 5)", f"{kd['hero_gear']:,.0f}")
+                    kd4.metric("Gov Gear (Day 5 Only)", f"{kd['gov_gear']:,.0f}")
+
 
                 if len(ds["sc_compare"]) > 1:
                     st.markdown("#### ⚔️ Gauntlet Scenario Impact (Before ➔ After Bag Dump)")
