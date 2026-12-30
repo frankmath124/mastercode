@@ -1110,7 +1110,7 @@ else:
                                 finalists = [x[0] for x in stage1[:15]]
                                 stat_msg.caption(f"Verifying Top {len(finalists)} finalists at {mc_n} MC runs...")
                                 for f_idx, combo in enumerate(finalists):
-                                    g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], list(combo), s_g_tier, s_g_tg, s_g_widgets)
+                                    g_set = TroopSide([s_g_inf, s_g_cav, s_g_arc], np.array(s_g_combat_stats), [s_g_lead1, s_g_lead2, s_g_lead3], list(combo), s_g_tier, s_g_tg, s_g_widgets,stats_include_widgets=g_inc_w)
                                     ag, aa, gw = eval_pair(w_set, g_set, mc_n)
                                     results_grid.append({
                                         "Configuration": fmt_combo(combo), "combo": list(combo),
@@ -1839,13 +1839,14 @@ else:
                 if len(combos) > 150:
                     finalists = []
                     for combo, _ in stage1[:15]:
-                        sim_r = simulate_bear_trap(
-                            opt_troops, bt_stats_mat, bt_base_leads, list(combo),
-                            tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
-                            leader_stars=[s[0] for s in bt_base_stars],
-                            stats_include_active_widgets=bt_from_report, trap_lvl=bt_trap_lvl,
-                            runs=int(bt_mc_runs), hero_db=hero_db
-                        )
+                      sim_r = simulate_bear_trap(
+                          opt_troops, bt_stats_mat, bt_base_leads, list(combo),
+                          tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
+                          leader_stars=[s[0] for s in bt_base_stars],
+                          stats_include_active_widgets=bt_from_report, trap_lvl=bt_trap_lvl,
+                          runs=int(bt_mc_runs), hero_db=hero_db, valora_pct=bt_valora
+                      )
+
                         finalists.append((combo, sim_r))
                     finalists.sort(key=lambda x: x[1]["avg_damage"], reverse=True)
 
@@ -2398,13 +2399,6 @@ else:
                         "KvK Pts": f"{(item['cost'].get('Forgehammer', 0) * 4000 + item['cost'].get('Mithril', 0) * 40000):,.0f}"
                     } for idx_s, item in enumerate(best_overall_roadmap, 1)]), hide_index=True, use_container_width=True)
 
-
-                with st.expander(f"📜 Chronological Step-by-Step Sequence ({len(best_overall_roadmap)} Steps)", expanded=False):
-                    st.dataframe(pd.DataFrame([{
-                        "Step #": idx_s, "Action": item["label"],
-                        "Stat Gain": f"+{item['stat_delta']:.2f}% {stat_type_map[item['slot']]}",
-                        "Material Cost": ", ".join([f"{v:,.0f} {k}" for k, v in item["cost"].items() if v > 0])
-                    } for idx_s, item in enumerate(best_overall_roadmap, 1)]), hide_index=True, use_container_width=True)
 
                 st.markdown("#### 👛 Remaining Asset Reserves")
                 rem_c1, rem_c2, rem_c3, rem_c4 = st.columns(4)

@@ -23,10 +23,10 @@ def get_base_stats(troop_type, tier, tg_level):
             pass
 
     if vec is None:
-        clamped_tg = max(0, min(8, int(tg_level)))
-        base_vec = np.array(EXACT_T10_TG_STATS.get(troop_type, EXACT_T10_TG_STATS['infantry'])[clamped_tg], dtype=float)
-        tier_scale = 1.15 ** (tier - 10)  # Clean scaling for T9 / T11 if not in CSV
-        vec = base_vec * tier_scale
+        t10_base = {'infantry': [12.0, 15.0, 10.0, 15.0], 'cavalry': [14.0, 11.0, 14.0, 11.0], 'archers': [16.0, 10.0, 16.0, 10.0]}
+        base_vec = np.array(t10_base.get(troop_type, t10_base['infantry']), dtype=float)
+        vec = base_vec * (1.15 ** (int(tier) - 10)) * (1.0 + 0.05 * int(tg_level))
+
 
     # Apply TG8 passive base stat bonuses directly from skill descriptions
     if tg_level >= 8:
@@ -193,7 +193,7 @@ def load_hero_db():
     }
     db['Helga'] = {
         'troop_class': 0, 'max_exp_pct': 200.16, 'max_widget_pct': 50.00,
-        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
+        'skill1' : {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50, 'unique_id': 'shared_dmg_reduct_50'},
         'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
         'skill3': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25},
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
@@ -207,7 +207,7 @@ def load_hero_db():
     }
     db['Jabel'] = {
         'troop_class': 1, 'max_exp_pct': 200.16, 'max_widget_pct': 50.00,
-        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
+        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50, 'unique_id': 'shared_dmg_reduct_50'},
         'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50},
         'skill3': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'lethality', 'val': 0.15}
@@ -232,7 +232,7 @@ def load_hero_db():
         'troop_class': 1, 'max_exp_pct': 240.19, 'max_widget_pct': 60.00,
         'skill1': [{'type': 'special_stat', 'stat': 'atk', 'val': 0.15}, {'type': 'special_stat', 'stat': 'def', 'val': 0.10}],
         'skill2': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 1.00},
-        'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
+        'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50, 'unique_id': 'shared_dmg_reduct_50'},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}
     }
 
@@ -240,10 +240,11 @@ def load_hero_db():
     db['Petra'] = {
         'troop_class': 1, 'max_exp_pct': 290.23, 'max_widget_pct': 71.50,
         'skill1': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'shared_taken_up_50'},
-        'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50},
-        'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
+        'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'atk', 'val': 0.50},
+        'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50, 'unique_id': 'shared_dmg_reduct_50'},
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'atk', 'val': 0.15}
     }
+    
     db['Eric'] = {
         'troop_class': 0, 'max_exp_pct': 290.23, 'max_widget_pct': 71.50,
         'skill1': {'type': 'enemy_dmg_down', 'val': 0.20},
@@ -264,7 +265,7 @@ def load_hero_db():
         'troop_class': 0, 'max_exp_pct': 370.30, 'max_widget_pct': 92.50,
         'skill1': {'type': 'timed_shield', 'interval': 5, 'duration': 2, 'val': 0.70, 'targets': [0, 2], 'unique_id': 'alcar_shield'},
         'skill2': {'type': 'class_dmg_buff', 'buffs': [1.00, 0.10, 0.10]},
-        'skill3': [{'type': 'class_dmg_buff', 'buffs': [0.60, 0.0, 0.0]}, {'type': 'enemy_taken_up', 'val': 0.25}],
+        'skill3': [{'type': 'class_extra_dmg', 'buffs': [0.60, 0.0, 0.0]}, {'type': 'enemy_taken_up', 'val': 0.25}],
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}
     }
     db['Rosa'] = {
@@ -284,14 +285,14 @@ def load_hero_db():
 
     # --- GEN 5 ---
     db['Long Fei'] = {
-        'troop_class': 0, 'max_exp_pct': 444.36, 'max_widget_pct': 109.50,
-        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
+        'troop_class': 0, 'max_exp_pct': 444.36, 'max_widget_pct': 111.0,
+        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50, 'unique_id': 'shared_dmg_reduct_50'},
         'skill2': {'type': 'special_stat', 'stat': 'def', 'val': 0.25},
         'skill3': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 1.00},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}
     }
     db['Vivian'] = {
-        'troop_class': 2, 'max_exp_pct': 444.36, 'max_widget_pct': 109.50,
+        'troop_class': 2, 'max_exp_pct': 444.36, 'max_widget_pct': 111.0,
         'skill1': {'type': 'enemy_taken_up', 'val': 0.25},
         'skill2': [
             {'type': 'periodic_proc', 'interval': 4, 'effect': 'dmg', 'val': 1.00},
@@ -301,7 +302,7 @@ def load_hero_db():
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}
     }
     db['Thrud'] = {
-        'troop_class': 1, 'max_exp_pct': 444.36, 'max_widget_pct': 109.50,
+        'troop_class': 1, 'max_exp_pct': 444.36, 'max_widget_pct': 111.00,
         'skill1': [
             {'type': 'class_dmg_reduct', 'targets': [0, 2], 'val': 0.15},
             {'type': 'class_dmg_buff', 'buffs': [0.15, 0.0, 0.15]}
@@ -317,19 +318,17 @@ def load_hero_db():
     # --- GEN 6 ---
     db['Sophie'] = {
         'troop_class': 1, 'max_exp_pct': 540.43, 'max_widget_pct': 133.50,
-        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
-        # Terror triggers with a proc chance on the 2-turn cycle (not 100% guaranteed);
-        # modeling effective uptime (~25% per round) prevents the artificial +37.5% permanent all-squad nuke.
-        'skill2': {'type': 'proc', 'chance': 0.25, 'target_class': 1, 'effect': 'dmg', 'val': 2.00},
-        'skill3': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 0.75, 'bear_disabled': True},
+        'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50, 'unique_id': 'shared_dmg_reduct_50'},
+        'skill2': {'type': 'proc', 'chance': 0.25, 'target_class': 1, 'effect': 'dmg', 'val': 2.00, 'unique_id': 'sophie_terror'},
+        'skill3': {'type': 'proc', 'chance': 0.25, 'requires_uid': 'sophie_terror', 'effect': 'dmg', 'val': 0.75, 'bear_disabled': True},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'lethality', 'val': 0.15}
     }
+    # --- TRITON (S3 is +20% Inf HP, +30% Cav/Arc HP) ---
     db['Triton'] = {
         'troop_class': 0, 'max_exp_pct': 540.43, 'max_widget_pct': 133.50,
         'skill1': {'type': 'special_stat', 'stat': 'def', 'val': 0.25},
-        # Warfare of Power is +30% Squad SKILL damage (not normal attacks); ~0.10-0.12 effective total dmg equivalent
         'skill2': {'type': 'dmg', 'val': 0.12},
-        'skill3': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},
+        'skill3': {'type': 'class_hp_buff', 'buffs': [0.20, 0.30, 0.30]},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}
     }
     db['Yang'] = {
@@ -342,9 +341,10 @@ def load_hero_db():
 
 
         # --- GEN 7 ---
+    # --- CHARLES (S1 is -20% Enemy Lethality, separate channel from Enemy Attack Down) ---
     db['Charles'] = {
         'troop_class': 0, 'max_exp_pct': 650.52, 'max_widget_pct': 160.50,
-        'skill1': {'type': 'enemy_dmg_down', 'val': 0.20},
+        'skill1': {'type': 'enemy_leth_down', 'val': 0.20},
         'skill2': {'type': 'dmg_reduction', 'val': 0.20},
         'skill3': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}
@@ -365,15 +365,15 @@ def load_hero_db():
     }
 
 
-    # --- EPIC JOINERS ---
-    db['Gordon']  = {'troop_class': 1, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},   'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Fahd']    = {'troop_class': 1, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'enemy_dmg_down', 'val': 0.20},               'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Chenko']  = {'troop_class': 1, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Yaenwoo'] = {'troop_class': 2, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Howard']  = {'troop_class': 0, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'dmg_reduction', 'val': 0.20},                'skill2': {'type': 'dmg_reduction', 'val': 0.20}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Amane']   = {'troop_class': 2, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},  'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
-    db['Quinn']   = {'troop_class': 2, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'enemy_dmg_down', 'val': 0.20},               'skill2': {'type': 'dmg', 'val': 0.50}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
 
+    # --- EPIC JOINERS (Fixed S1/S2 channels & stats) ---
+    db['Gordon']  = {'troop_class': 1, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},   'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Fahd']    = {'troop_class': 1, 'max_exp_pct': 200.16, 'max_widget_pct': 0.0, 'skill1': {'type': 'enemy_dmg_down', 'val': 0.20},               'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Chenko']  = {'troop_class': 1, 'max_exp_pct': 200.16, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'dmg_reduction', 'val': 0.20}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Yaenwoo'] = {'troop_class': 2, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25}, 'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Howard']  = {'troop_class': 0, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'dmg_reduction', 'val': 0.20},                'skill2': {'type': 'enemy_dmg_down', 'val': 0.20}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Amane']   = {'troop_class': 2, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},  'skill2': {'type': 'none'}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
+    db['Quinn']   = {'troop_class': 2, 'max_exp_pct': 140.11, 'max_widget_pct': 0.0, 'skill1': {'type': 'dmg_reduction', 'val': 0.20},                'skill2': {'type': 'proc', 'chance': 0.50, 'effect': 'dmg', 'val': 0.50}, 'skill3': {'type': 'none'}, 'widget': {'has_widget': False}}
     return db
 
 
@@ -383,18 +383,21 @@ class SideCombatState:
         self.dodge = 0.0
         self.base_dmg_up = 0.0
         self.base_enemy_taken_up = 0.0
-        self.base_dmg_reduct_sum = 0.0      # op 111: Howard, Quinn, Eric S2, Rosa S2
-        self.base_enemy_atk_down_sum = 0.0  # op 202: Eric S1, Fahd S1
+        self.base_dmg_reduct_sum = 0.0        # op 111: Howard, Quinn, Eric S2, Rosa S2
+        self.base_enemy_atk_down_sum = 0.0    # op 202: Eric S1, Fahd S1
+        self.base_enemy_leth_down_sum = 0.0   # Charles S1: passive Enemy Lethality Down
         self.base_class_reduct = np.ones(3)
-        self.class_atk_mod = np.zeros(3)      # <-- FIXED (was np.ones(3), which doubled all damage!)
+        self.class_atk_mod = np.zeros(3)
         self.class_dmg_up = np.zeros(3)
+        self.class_extra_dmg_up = np.zeros(3) # Alcar S3: multiplies on top of class_dmg_up
+        self.class_hp_mod = np.zeros(3)       # Triton S3: [0.20, 0.30, 0.30]
         self.special_stats = np.zeros(4)      # [atk, def, leth, hp] multiplicative combat buckets
         self.active_timed_effects = []
         self.enemy_att_mult = 1.0
         self.class_reduct = np.ones(3)        # Per-class incoming damage reduction (for Alcar's shield)
-        self.enemy_def_down = 0.0            # Ava S1: reduces enemy Squad Defense
-        self.vs_class_dmg_up = np.zeros(3)   # Wee & Woo S2: bonus dmg vs [Inf, Cav, Arc]
-
+        self.enemy_def_down = 0.0             # Ava S1: reduces enemy Squad Defense
+        self.vs_class_dmg_up = np.zeros(3)    # Wee & Woo S2: bonus dmg vs [Inf, Cav, Arc]
+        self.round_atk_mult = 1.0             # Petra S2: round-level Attack proc ratio
 
     def register_skills_from_hero(self, hero_dict, skill_scale=1.0):
         if not hero_dict: return
@@ -424,12 +427,18 @@ class SideCombatState:
             self.class_atk_mod[skill.get('target_class', 2)] += val
         elif stype == 'class_dmg_buff':
             self.class_dmg_up += np.array(skill.get('buffs', [0.0, 0.0, 0.0])) * skill_scale
+        elif stype == 'class_extra_dmg':
+            self.class_extra_dmg_up += np.array(skill.get('buffs', [0.0, 0.0, 0.0])) * skill_scale
+        elif stype == 'class_hp_buff':
+            self.class_hp_mod += np.array(skill.get('buffs', [0.0, 0.0, 0.0])) * skill_scale
         elif stype == 'enemy_taken_up':
             self.base_enemy_taken_up += val
         elif stype == 'dmg_reduction':
             self.base_dmg_reduct_sum += val
         elif stype == 'enemy_dmg_down':
             self.base_enemy_atk_down_sum += val
+        elif stype == 'enemy_leth_down':
+            self.base_enemy_leth_down_sum += val
         elif stype == 'special_stat':
             stat_idx = {'atk': 0, 'def': 1, 'defense': 1, 'leth': 2, 'lethality': 2, 'hp': 3, 'health': 3}.get(skill.get('stat'))
             if stat_idx is not None:
@@ -446,13 +455,17 @@ class SideCombatState:
         elif stype == 'vs_class_dmg_buff':
             self.vs_class_dmg_up += np.array(skill.get('buffs', [0.0, 0.0, 0.0])) * skill_scale
 
-
-
     def roll_round_procs(self, round_idx, alive_classes=3, alive_set=None):
-        round_dmg_bonus = self.base_dmg_up          # <-- Now additive delta (0.0 base)
+        round_dmg_bonus = self.base_dmg_up
         class_dmg_bonus = np.zeros(3)
         enemy_taken_bonus = self.base_enemy_taken_up
-        round_reduct = 1.0 / ((1.0 + self.base_dmg_reduct_sum) * (1.0 + self.base_enemy_atk_down_sum))
+        round_atk_bonus = 0.0
+        round_reduct = 1.0 / (
+            (1.0 + self.base_dmg_reduct_sum)
+            * (1.0 + self.base_enemy_atk_down_sum)
+            * (1.0 + self.base_enemy_leth_down_sum)
+        )
+
         self.enemy_att_mult = 1.0
         self.class_reduct = np.copy(self.base_class_reduct)
 
@@ -466,12 +479,15 @@ class SideCombatState:
             triggered = False
 
             if ptype == 'proc':
-                base_chance = proc.get('chance', 0.0)
-                eff_chance = 1.0 - ((1.0 - base_chance) ** alive_classes) if (proc.get('per_troop_type', False) and alive_classes > 0) else base_chance
-                if np.random.rand() < eff_chance:
-                    triggered = True
+                req_uid = proc.get('requires_uid')
+                if req_uid:
+                    triggered = (req_uid in applied_uniques)
+                else:
+                    base_chance = proc.get('chance', 0.0)
+                    eff_chance = 1.0 - ((1.0 - base_chance) ** alive_classes) if (proc.get('per_troop_type', False) and alive_classes > 0) else base_chance
+                    if np.random.rand() < eff_chance:
+                        triggered = True
             elif ptype == 'timed_shield' and ((round_idx - 1) % proc.get('interval', 5) == 0):
-                # Shields fire on Round 1, 6, 11... so Alcar protects the opening volley
                 triggered = True
             elif ptype == 'periodic_proc' and (round_idx % proc.get('interval', 4) == 0):
                 req_c = proc.get('req_class', None)
@@ -508,10 +524,11 @@ class SideCombatState:
                         round_reduct *= max(0.0, 1.0 - val)
                     elif eff in ['enemy_leth_down', 'enemy_atk_down']:
                         self.enemy_att_mult /= (1.0 + val)
-
                     elif eff == 'timed_shield':
                         for t in proc.get('targets', [0, 1, 2]):
                             self.class_reduct[t] *= max(0.0, 1.0 - val)
+                    elif eff == 'atk':
+                        round_atk_bonus += val
 
         for active in self.active_timed_effects:
             eff, val, t_class = active['effect'], active['val'], active['target_class']
@@ -524,12 +541,15 @@ class SideCombatState:
                 round_reduct *= max(0.0, 1.0 - val)
             elif eff in ['enemy_leth_down', 'enemy_atk_down']:
                 self.enemy_att_mult /= (1.0 + val)
-
             elif eff == 'timed_shield':
                 for t in active.get('targets', [0, 1, 2]):
                     self.class_reduct[t] *= max(0.0, 1.0 - val)
+            elif eff == 'atk':
+                round_atk_bonus += val
 
-        return round_dmg_bonus, class_dmg_bonus, enemy_taken_bonus, round_reduct   
+        self.round_atk_mult = (1.0 + self.special_stats[0] + round_atk_bonus) / (1.0 + self.special_stats[0])
+        return round_dmg_bonus, class_dmg_bonus, enemy_taken_bonus, round_reduct
+ 
 def apply_tg_troop_skills(attacker_idx, target_idx, att_tg, def_tg, base_dmg):
     """Applies TG3/TG5/TG8 active troop skills during each squad's strike."""
     dmg = base_dmg
@@ -631,9 +651,10 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                        defender.true_base_stats[:, 2] * defender.ui_multipliers[:, 2]) / 100.0
 
         a_def_pool = (attacker.true_base_stats[:, 1] * attacker.ui_multipliers[:, 1] *
-                      attacker.true_base_stats[:, 3] * attacker.ui_multipliers[:, 3]) / 100.0
+                   attacker.true_base_stats[:, 3] * attacker.ui_multipliers[:, 3] * (1.0 + a_state.class_hp_mod)) / 100.0
         d_def_pool = (defender.true_base_stats[:, 1] * defender.ui_multipliers[:, 1] *
-                      defender.true_base_stats[:, 3] * defender.ui_multipliers[:, 3]) / 100.0
+                   defender.true_base_stats[:, 3] * defender.ui_multipliers[:, 3] * (1.0 + d_state.class_hp_mod)) / 100.0
+
 
         a_troops = np.copy(attacker.troops)
         d_troops = np.copy(current_garrison.troops)
@@ -663,8 +684,9 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                     d_target = d_alive[-1] if (idx == 1 and len(d_alive) > 1 and np.random.rand() < cav_backline_split) else d_front
                     army_factor_a = math.sqrt(a_troops[idx] * army_min)
                     type_bonus_a = counter_matrix[idx, d_target]
-                    class_mult_a = 1.0 + a_state.class_dmg_up[idx] + a_class_dmg[idx]
-                    total_dmg_mult_a = (1.0 + a_dmg_bonus + a_state.class_dmg_up[idx] + a_class_dmg[idx] + a_state.vs_class_dmg_up[d_target]) * (1.0 + a_taken_bonus)
+                    # Attacker strike:
+                    class_mult_a = (1.0 + a_state.class_dmg_up[idx] + a_class_dmg[idx]) * (1.0 + a_state.class_extra_dmg_up[idx])
+                    total_dmg_mult_a = (1.0 + a_dmg_bonus + a_state.vs_class_dmg_up[d_target]) * class_mult_a * (1.0 + a_taken_bonus) * a_state.round_atk_mult
                     dmg_a = (army_factor_a * (a_att_power[idx] / d_def_pool[d_target]) * type_bonus_a * total_dmg_mult_a) / 100.0
                     dmg_a *= (1.0 + a_state.enemy_def_down) * d_reduct * d_state.class_reduct[d_target] * d_state.enemy_att_mult
                     dmg_a = apply_tg_troop_skills(idx, d_target, attacker.tg_level, current_garrison.tg_level, dmg_a)
@@ -675,8 +697,8 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                     a_target = a_alive[-1] if (idx == 1 and len(a_alive) > 1 and np.random.rand() < cav_backline_split) else a_front
                     army_factor_d = math.sqrt(d_troops[idx] * army_min)
                     type_bonus_d = counter_matrix[idx, a_target]
-                    class_mult_d = 1.0 + d_state.class_dmg_up[idx] + d_class_dmg[idx]
-                    total_dmg_mult_d = (1.0 + d_dmg_bonus + d_state.class_dmg_up[idx] + d_class_dmg[idx] + d_state.vs_class_dmg_up[a_target]) * (1.0 + d_taken_bonus)
+                    class_mult_d = (1.0 + d_state.class_dmg_up[idx] + d_class_dmg[idx]) * (1.0 + d_state.class_extra_dmg_up[idx])
+                    total_dmg_mult_d = (1.0 + d_dmg_bonus + d_state.vs_class_dmg_up[a_target]) * class_mult_d * (1.0 + d_taken_bonus) * d_state.round_atk_mult
                     dmg_d = (army_factor_d * (d_att_power[idx] / a_def_pool[a_target]) * type_bonus_d * total_dmg_mult_d) / 100.0
                     dmg_d *= (1.0 + d_state.enemy_def_down) * a_reduct * a_state.class_reduct[a_target] * a_state.enemy_att_mult
                     dmg_d = apply_tg_troop_skills(idx, a_target, current_garrison.tg_level, attacker.tg_level, dmg_d)
@@ -736,6 +758,7 @@ def _collect_bear_offensive_kit(leader_heroes, supporter_heroes, widget_levels, 
         "base_enemy_taken_up": 0.0,
         "enemy_def_down": 0.0,
         "procs": [],
+        "class_extra_dmg_up": np.zeros(3, dtype=float),
     }
 
     def _parse(sk, scale):
@@ -771,10 +794,16 @@ def _collect_bear_offensive_kit(leader_heroes, supporter_heroes, widget_levels, 
                 kit["special_leth"] += val
         elif stype in ("proc", "periodic_proc"):
             eff = sk.get("effect")
-            if eff in ("dmg", "class_dmg", "enemy_taken_up"):
+            if eff in ("dmg", "class_dmg", "double_strike", "enemy_taken_up", "atk"):
                 p = dict(sk)
                 p["val"] = val
                 kit["procs"].append(p)
+        elif stype == "class_extra_dmg":
+            kit["class_extra_dmg_up"] += np.array(sk.get("buffs", [0.0, 0.0, 0.0]), dtype=float) * scale
+
+        
+
+        
 
     # 1. Lead Heroes (Skills 1–3 scaled by Star Level + Active Rally Widget if not baked in)
     for idx, h_name in enumerate(leader_heroes[:3]):
@@ -826,21 +855,27 @@ def optimize_bear_ratio(
     # Expected average proc contribution per class over 10 rounds
     exp_dmg_up = kit["base_dmg_up"] + kit["vs_inf_dmg_up"]
     exp_class_dmg = np.copy(kit["class_dmg_up"])
+    exp_atk_proc = 0.0
     for p in kit["procs"]:
         if p.get("type") == "periodic_proc":
             interval = max(1, int(p.get("interval", 4)))
             dur = max(1, int(p.get("duration", 1)))
-            uptime = min(1.0, dur / float(interval))
+            active_r = {r_n + d for r_n in range(1, 11) if r_n % interval == 0 for d in range(dur) if r_n + d <= 10}
+            uptime = len(active_r) / 10.0
         else:
             base_ch = float(p.get("chance", 0.0))
             ch = (1.0 - ((1.0 - base_ch) ** 3)) if p.get("per_troop_type", False) else base_ch
             dur = max(1, int(p.get("duration", 1)))
             uptime = 1.0 - ((1.0 - ch) ** dur)
+        eff = p.get("effect")
         t_cls = p.get("target_class", None)
-        if p.get("effect") == "class_dmg" or (p.get("effect") == "dmg" and t_cls is not None):
+        if eff in ("class_dmg", "double_strike") or (eff == "dmg" and t_cls is not None):
             exp_class_dmg[int(t_cls if t_cls is not None else 0)] += p["val"] * uptime
-        elif p.get("effect") == "dmg":
+        elif eff == "dmg":
             exp_dmg_up += p["val"] * uptime
+        elif eff == "atk":
+            exp_atk_proc += p["val"] * uptime
+
 
     type_bonus = np.array([1.0, 1.0, 1.10], dtype=float)  # Archers +10% vs Bear Infantry
 
@@ -860,9 +895,10 @@ def optimize_bear_ratio(
 
     weights = np.zeros(3, dtype=float)
     for i in range(3):
-        eff_atk = base_atk[i] * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0) * (1.0 + kit["special_atk"] + kit["class_atk_mod"][i]) * (1.0 + kit["w_atk"])
+        eff_atk = base_atk[i] * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0) * (1.0 + kit["special_atk"] + exp_atk_proc) * (1.0 + kit["class_atk_mod"][i]) * (1.0 + kit["w_atk"])
         eff_leth = base_leth[i] * (1.0 + mat[i, 2] / 100.0) * (1.0 + kit["special_leth"]) * (1.0 + kit["w_leth"])
-        weights[i] = eff_atk * eff_leth * type_bonus[i] * exp_troop_skill[i] * (1.0 + exp_dmg_up) * (1.0 + exp_class_dmg[i])
+        weights[i] = eff_atk * eff_leth * type_bonus[i] * exp_troop_skill[i] * (1.0 + exp_dmg_up) * (1.0 + exp_class_dmg[i]) * (1.0 + kit["class_extra_dmg_up"][i])
+
 
 
 
@@ -886,7 +922,6 @@ def simulate_bear_trap(
     stats_include_active_widgets=True, trap_lvl=5, runs=200, hero_db=None,
     valora_pct=0.0
 ):
-
     """
     Runs a 10-round Monte Carlo Bear Trap simulation (5,000 Infantry Bear, 8.3333 eff defense).
     Returns dict with avg_damage, p10, p90, and per-class damage breakdown.
@@ -911,7 +946,13 @@ def simulate_bear_trap(
 
     base_round_dmg = np.zeros(3, dtype=float)
     for i in range(3):
-        eff_atk = base_atk[i] * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0) * (1.0 + kit["special_atk"] + kit["class_atk_mod"][i]) * (1.0 + kit["w_atk"])
+        eff_atk = (
+            base_atk[i]
+            * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0)
+            * (1.0 + kit["special_atk"])
+            * (1.0 + kit["class_atk_mod"][i])
+            * (1.0 + kit["w_atk"])
+        )
         eff_leth = base_leth[i] * (1.0 + mat[i, 2] / 100.0) * (1.0 + kit["special_leth"]) * (1.0 + kit["w_leth"])
         eff_power = (eff_atk * eff_leth) / 100.0
         base_round_dmg[i] = (army_factors[i] * (eff_power / bear_def) / 100.0) * type_bonus[i]
@@ -927,13 +968,14 @@ def simulate_bear_trap(
 
     for run_idx in range(n_runs):
         np.random.seed(1000 + run_idx)
-        active_timed = {}  # unique_id -> (effect, val, target_class, turns_left)
+        active_timed = {}  # unique_id -> [effect, val, target_class, turns_left]
         run_class_dmg = np.zeros(3, dtype=float)
 
         for r_num in range(1, 11):
             r_dmg_up = kit["base_dmg_up"] + kit["vs_inf_dmg_up"]
             r_class_dmg = np.copy(kit["class_dmg_up"])
             r_taken_up = kit["base_enemy_taken_up"]
+            r_atk_proc = 0.0
             applied_uniques = set()
 
             # Roll new procs for this round
@@ -941,12 +983,18 @@ def simulate_bear_trap(
                 triggered = False
                 if p.get("type") == "periodic_proc":
                     if r_num % max(1, int(p.get("interval", 4))) == 0:
-                        triggered = True
+                        req_c = p.get("req_class", None)
+                        if req_c is None or tr[int(req_c)] > 0:
+                            triggered = True
                 else:
-                    base_ch = float(p.get("chance", 0.0))
-                    eff_ch = (1.0 - ((1.0 - base_ch) ** alive_classes)) if (p.get("per_troop_type", False) and alive_classes > 0) else base_ch
-                    if np.random.random() < eff_ch:
-                        triggered = True
+                    req_uid = p.get("requires_uid")
+                    if req_uid:
+                        triggered = (req_uid in applied_uniques)
+                    else:
+                        base_ch = float(p.get("chance", 0.0))
+                        eff_ch = (1.0 - ((1.0 - base_ch) ** alive_classes)) if (p.get("per_troop_type", False) and alive_classes > 0) else base_ch
+                        if np.random.random() < eff_ch:
+                            triggered = True
 
                 if triggered:
                     dur = int(p.get("duration", 1))
@@ -962,22 +1010,27 @@ def simulate_bear_trap(
                             if uid in applied_uniques:
                                 continue
                             applied_uniques.add(uid)
-                        if eff == "class_dmg" or (eff == "dmg" and t_cls is not None):
+                        if eff in ("class_dmg", "double_strike") or (eff == "dmg" and t_cls is not None):
                             r_class_dmg[int(t_cls if t_cls is not None else 0)] += val
                         elif eff == "dmg":
                             r_dmg_up += val
                         elif eff == "enemy_taken_up":
                             r_taken_up += val
-
-
+                        elif eff == "atk":
+                            r_atk_proc += val
 
             # Apply and decrement active multi-turn procs
             expired = []
             for uid, item in active_timed.items():
                 eff, val, t_cls, rem = item
-                if eff == "dmg": r_dmg_up += val
-                elif eff == "class_dmg": r_class_dmg[t_cls] += val
-                elif eff == "enemy_taken_up": r_taken_up += val
+                if eff in ("class_dmg", "double_strike") or (eff == "dmg" and t_cls is not None):
+                    r_class_dmg[int(t_cls if t_cls is not None else 0)] += val
+                elif eff == "dmg":
+                    r_dmg_up += val
+                elif eff == "enemy_taken_up":
+                    r_taken_up += val
+                elif eff == "atk":
+                    r_atk_proc += val
                 item[3] = rem - 1
                 if item[3] <= 0:
                     expired.append(uid)
@@ -985,6 +1038,7 @@ def simulate_bear_trap(
                 del active_timed[uid]
 
             # Calculate round damage per class
+            atk_proc_mult = (1.0 + kit["special_atk"] + r_atk_proc) / (1.0 + kit["special_atk"])
             for i in range(3):
                 if tr[i] <= 0:
                     continue
@@ -1001,11 +1055,9 @@ def simulate_bear_trap(
                         if np.random.random() < wind_ch:
                             troop_skill_mult *= (1.75 if arc_tg >= 8 else 1.50)
 
-
-
-                mult = (1.0 + r_dmg_up) * (1.0 + r_class_dmg[i]) * (1.0 + r_taken_up) * def_down_mult * troop_skill_mult
+                class_mult = (1.0 + r_class_dmg[i]) * (1.0 + kit["class_extra_dmg_up"][i])
+                mult = (1.0 + r_dmg_up) * class_mult * (1.0 + r_taken_up) * def_down_mult * atk_proc_mult * troop_skill_mult
                 run_class_dmg[i] += base_round_dmg[i] * mult
-
 
         totals[run_idx] = math.ceil(float(np.sum(run_class_dmg)))
         class_accum += run_class_dmg
@@ -1020,4 +1072,3 @@ def simulate_bear_trap(
         "p90": float(np.percentile(totals, 90)),
         "class_avg": class_accum / float(n_runs),
     }
-
