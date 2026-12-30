@@ -1527,7 +1527,7 @@ else:
                 tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
                 leader_stars=[s[0] for s in bt_base_stars],
                 stats_include_active_widgets=bt_from_report, trap_lvl=bt_trap_lvl,
-                min_inf_pct=bt_min_inf / 100.0, hero_db=hero_db
+                min_inf_pct=bt_min_inf / 100.0, hero_db=hero_db, stats_include_hero_cards=True
             )
 
             presets = {
@@ -1547,7 +1547,7 @@ else:
                     tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
                     leader_stars=[s[0] for s in bt_base_stars],
                     stats_include_active_widgets=bt_from_report, trap_lvl=bt_trap_lvl,
-                    runs=int(bt_mc_runs), hero_db=hero_db, valora_pct=bt_valora
+                    runs=int(bt_mc_runs), hero_db=hero_db, valora_pct=bt_valora, stats_include_hero_cards=True
                 )
 
                 if opt_res is None:
@@ -2116,15 +2116,20 @@ else:
                 [opp_aa, opp_ad, opp_al, opp_ah]
             ], dtype=float)
 
+            my_inc_w = bool(st.session_state.get("g_my_from_report", True))
+            opp_inc_w = bool(st.session_state.get("g_opp_from_report", True))
+
             my_march = TroopSide(
                 [my_inf, my_cav, my_arc], my_stats_matrix,
                 [my_h1, my_h2, my_h3], [my_j1, my_j2, my_j3, my_j4],
-                my_tier, my_tg, [my_w1, my_w2, my_w3, 0, 0, 0, 0]
+                my_tier, my_tg, [my_w1, my_w2, my_w3, 0, 0, 0, 0],
+                stats_include_widgets=my_inc_w
             )
             opp_march = TroopSide(
                 [opp_inf, opp_cav, opp_arc], opp_stats_matrix,
                 [opp_h1, opp_h2, opp_h3], [opp_j1, opp_j2, opp_j3, opp_j4],
-                opp_tier, opp_tg, [opp_w1, opp_w2, opp_w3, 0, 0, 0, 0]
+                opp_tier, opp_tg, [opp_w1, opp_w2, opp_w3, 0, 0, 0, 0],
+                stats_include_widgets=opp_inc_w
             )
 
             attacker_side = my_march if opt_role == "Rally Attacker" else opp_march

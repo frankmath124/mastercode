@@ -161,11 +161,16 @@ class TroopSide:
         if not self.stats_include_widgets:
             db = load_hero_db()
             for idx, h_name in enumerate(self.leader_heroes[:3]):
+                s_val = self.leader_stars[idx] if (self.leader_stars and idx < len(self.leader_stars)) else 5
+                st_i, sub_i = (int(s_val[0]), int(s_val[1])) if isinstance(s_val, (tuple, list)) else (int(s_val), 0)
                 w_lvl = self.widget_levels[idx] if idx < len(self.widget_levels) else 0
-                t_cls, _, wid_pct = get_hero_card_bonuses(h_name, 5, 0, w_lvl, db)
-                if t_cls is not None and wid_pct > 0:
+                t_cls, exp_pct, wid_pct = get_hero_card_bonuses(h_name, st_i, sub_i, w_lvl, db)
+                if t_cls is not None:
+                    ui_pct[t_cls, 0] += exp_pct
+                    ui_pct[t_cls, 1] += exp_pct
                     ui_pct[t_cls, 2] += wid_pct
                     ui_pct[t_cls, 3] += wid_pct
+
 
         self.ui_multipliers = 1.0 + (ui_pct / 100.0)
 
@@ -838,7 +843,7 @@ def _collect_bear_offensive_kit(leader_heroes, supporter_heroes, widget_levels, 
 def optimize_bear_ratio(
     total_troops, stats_mat, leader_heroes, supporter_heroes,
     tier=10, tg_level=5, widget_levels=None, leader_stars=None,
-    stats_include_active_widgets=True, trap_lvl=5, min_inf_pct=0.01, hero_db=None
+    stats_include_active_widgets=True, trap_lvl=5, min_inf_pct=0.01, hero_db=None, stats_include_hero_cards=None
 ):
     """
     Analytically solves the exact Bear Trap troop ratio maximizing sum(W_i * sqrt(n_i)).
@@ -851,6 +856,18 @@ def optimize_bear_ratio(
     base_atk, base_leth = _get_bear_base_troop_stats(tier, tg_level)
     trap_atk_bonus = 5.0 * int(trap_lvl)
     mat = np.array(stats_mat, dtype=float)
+
+    inc_cards = stats_include_active_widgets if stats_include_hero_cards is None else stats_include_hero_cards
+    if not inc_cards:
+        for idx, h_name in enumerate(leader_heroes[:3]):
+            s_val = leader_stars[idx] if (leader_stars and idx < len(leader_stars)) else 5
+            st_i, sub_i = (int(s_val[0]), int(s_val[1])) if isinstance(s_val, (tuple, list)) else (int(s_val), 0)
+            w_lvl = widget_levels[idx] if (widget_levels and idx < len(widget_levels)) else 0
+            t_cls, exp_pct, wid_pct = get_hero_card_bonuses(h_name, st_i, sub_i, w_lvl, db)
+            if t_cls is not None:
+                mat[t_cls, 0] += exp_pct
+                mat[t_cls, 2] += wid_pct
+
 
     # Expected average proc contribution per class over 10 rounds
     exp_dmg_up = kit["base_dmg_up"] + kit["vs_inf_dmg_up"]
@@ -920,7 +937,7 @@ def simulate_bear_trap(
     troops, stats_mat, leader_heroes, supporter_heroes,
     tier=10, tg_level=5, widget_levels=None, leader_stars=None,
     stats_include_active_widgets=True, trap_lvl=5, runs=200, hero_db=None,
-    valora_pct=0.0
+    valora_pct=0.0, stats_include_hero_cards=None
 ):
     """
     Runs a 10-round Monte Carlo Bear Trap simulation (5,000 Infantry Bear, 8.3333 eff defense).
@@ -934,6 +951,18 @@ def simulate_bear_trap(
     trap_atk_bonus = 5.0 * int(trap_lvl)
     mat = np.array(stats_mat, dtype=float)
     tr = np.array(troops, dtype=float)
+
+    inc_cards = stats_include_active_widgets if stats_include_hero_cards is None else stats_include_hero_cards
+    if not inc_cards:
+        for idx, h_name in enumerate(leader_heroes[:3]):
+            s_val = leader_stars[idx] if (leader_stars and idx < len(leader_stars)) else 5
+            st_i, sub_i = (int(s_val[0]), int(s_val[1])) if isinstance(s_val, (tuple, list)) else (int(s_val), 0)
+            w_lvl = widget_levels[idx] if (widget_levels and idx < len(widget_levels)) else 0
+            t_cls, exp_pct, wid_pct = get_hero_card_bonuses(h_name, st_i, sub_i, w_lvl, db)
+            if t_cls is not None:
+                mat[t_cls, 0] += exp_pct
+                mat[t_cls, 2] += wid_pct
+
 
     total_tr = float(np.sum(tr))
     if total_tr <= 0:
