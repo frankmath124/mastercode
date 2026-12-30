@@ -449,9 +449,13 @@ class SideCombatState:
             if stat_idx is not None:
                 self.special_stats[stat_idx] += val
         elif stype in ['proc', 'periodic_proc', 'timed_shield']:
+            uid = skill.get('unique_id')
+            if uid and any(p.get('unique_id') == uid for p in self.procs):
+                return  # Duplicate chance-based skills (e.g., 2nd Petra) do not stack
             scaled_proc = dict(skill)
             scaled_proc['val'] = val
             self.procs.append(scaled_proc)
+
         elif stype == 'class_dmg_reduct':
             for t in skill.get('targets', [0, 1, 2]):
                 self.base_class_reduct[t] *= max(0.0, 1.0 - val)
@@ -802,6 +806,10 @@ def _collect_bear_offensive_kit(leader_heroes, supporter_heroes, widget_levels, 
             if eff in ("dmg", "class_dmg", "double_strike", "enemy_taken_up", "atk"):
                 p = dict(sk)
                 p["val"] = val
+                uid = sk.get("unique_id")
+                if uid and any(x.get("unique_id") == uid for x in kit["procs"]):
+                    return
+
                 kit["procs"].append(p)
         elif stype == "class_extra_dmg":
             kit["class_extra_dmg_up"] += np.array(sk.get("buffs", [0.0, 0.0, 0.0]), dtype=float) * scale

@@ -1093,7 +1093,8 @@ else:
                             stat_msg = st.empty()
 
                             use_two_stage = len(combos) > 150
-                            screen_runs = 8 if use_two_stage else mc_n
+                            screen_runs = 25 if use_two_stage else mc_n
+
                             stage1 = []
 
                             for c_idx, combo in enumerate(combos):
@@ -1152,7 +1153,8 @@ else:
                             stat_msg = st.empty()
 
                             use_two_stage = len(combos) > 150
-                            screen_runs = 8 if use_two_stage else mc_n
+                            screen_runs = 25 if use_two_stage else mc_n
+
                             stage1 = []
 
                             for c_idx, combo in enumerate(combos):
