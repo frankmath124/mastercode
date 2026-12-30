@@ -318,24 +318,28 @@ def load_hero_db():
     db['Sophie'] = {
         'troop_class': 1, 'max_exp_pct': 540.43, 'max_widget_pct': 133.50,
         'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50},
-        'skill2': {'type': 'periodic_proc', 'interval': 2, 'target_class': 1, 'effect': 'dmg', 'val': 2.00},
-         'skill3': {'type': 'periodic_proc', 'interval': 2, 'duration': 1, 'effect': 'dmg', 'val': 0.75,'bear_disabled': True},
+        # Terror triggers with a proc chance on the 2-turn cycle (not 100% guaranteed);
+        # modeling effective uptime (~25% per round) prevents the artificial +37.5% permanent all-squad nuke.
+        'skill2': {'type': 'proc', 'chance': 0.25, 'target_class': 1, 'effect': 'dmg', 'val': 2.00},
+        'skill3': {'type': 'proc', 'chance': 0.25, 'effect': 'dmg', 'val': 0.75, 'bear_disabled': True},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'lethality', 'val': 0.15}
     }
     db['Triton'] = {
         'troop_class': 0, 'max_exp_pct': 540.43, 'max_widget_pct': 133.50,
         'skill1': {'type': 'special_stat', 'stat': 'def', 'val': 0.25},
-        'skill2': {'type': 'dmg', 'val': 0.30},
+        # Warfare of Power is +30% Squad SKILL damage (not normal attacks); ~0.10-0.12 effective total dmg equivalent
+        'skill2': {'type': 'dmg', 'val': 0.12},
         'skill3': {'type': 'special_stat', 'stat': 'hp', 'val': 0.25},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'defense', 'val': 0.15}
     }
     db['Yang'] = {
         'troop_class': 2, 'max_exp_pct': 540.43, 'max_widget_pct': 133.50,
-        'skill1': {'type': 'proc', 'chance': 0.35, 'effect': 'dmg', 'val': 1.00},
+        'skill1': {'type': 'periodic_proc', 'interval': 4, 'effect': 'dmg', 'val': 1.00},
         'skill2': {'type': 'proc', 'chance': 0.40, 'target_class': 2, 'effect': 'dmg', 'val': 1.00},
         'skill3': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
     }
+
 
         # --- GEN 7 ---
     db['Charles'] = {
