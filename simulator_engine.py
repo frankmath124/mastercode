@@ -197,8 +197,8 @@ def load_hero_db():
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'atk', 'val': 0.15}
     }
     db['Helga'] = {
-        'troop_class': 0, 'max_exp_pct': 200.16, 'max_widget_pct': 50.00,
-        'skill1' : {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.50, 'unique_id': 'shared_dmg_reduct_50'},
+        'troop_class': 0, 'max_exp_pct': 200.16, 'max_widget_pct': 55.50,
+        'skill1' : {'type': 'proc', 'chance': 0.40, 'effect': 'dmg_reduction', 'val': 0.5, 'unique_id': 'shared_dmg_reduct_50'},
         'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
         'skill3': {'type': 'special_stat', 'stat': 'leth', 'val': 0.25},
         'widget': {'has_widget': True, 'scenario': 'rally', 'type': 'lethality', 'val': 0.15}
@@ -221,7 +221,7 @@ def load_hero_db():
     # --- GEN 2 ---
     db['Zoe'] = {
         'troop_class': 0, 'max_exp_pct': 240.19, 'max_widget_pct': 60.0,
-        'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40, 'duration': 3, 'unique_id': 'zoe_sunder','bear_disabled': True},
+        'skill1': {'type': 'proc', 'chance': 0.20, 'effect': 'dmg', 'val': 0.40, 'duration': 3, 'unique_id': 'zoe_sunder'},
         'skill2': {'type': 'special_stat', 'stat': 'atk', 'val': 0.25},
         'skill3': {'type': 'proc', 'chance': 0.50, 'effect': 'enemy_taken_up', 'val': 0.50, 'per_troop_type': True, 'unique_id': 'shared_taken_up_50'},
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'atk', 'val': 0.15}
@@ -265,14 +265,17 @@ def load_hero_db():
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}
     }
 
-    # --- GEN 4 ---
     db['Alcar'] = {
         'troop_class': 0, 'max_exp_pct': 370.30, 'max_widget_pct': 92.50,
         'skill1': {'type': 'timed_shield', 'interval': 5, 'duration': 2, 'val': 0.70, 'targets': [0, 2], 'unique_id': 'alcar_shield'},
         'skill2': {'type': 'class_dmg_buff', 'buffs': [1.00, 0.10, 0.10]},
-        'skill3': [{'type': 'class_extra_dmg', 'buffs': [0.60, 0.0, 0.0]}, {'type': 'enemy_taken_up', 'val': 0.25}],
+        'skill3': [
+            {'type': 'class_dmg_buff', 'buffs': [0.60, 0.0, 0.0]},
+            {'type': 'inf_target_taken_up', 'val': 0.25}
+        ],
         'widget': {'has_widget': True, 'scenario': 'garrison', 'type': 'health', 'val': 0.15}
     }
+
     db['Rosa'] = {
         'troop_class': 2, 'max_exp_pct': 370.30, 'max_widget_pct': 92.50,
         'skill1': {'type': 'proc', 'chance': 0.40, 'effect': 'dmg', 'val': 0.50},
@@ -388,21 +391,21 @@ class SideCombatState:
         self.dodge = 0.0
         self.base_dmg_up = 0.0
         self.base_enemy_taken_up = 0.0
-        self.base_dmg_reduct_sum = 0.0        # op 111: Howard, Quinn, Eric S2, Rosa S2
-        self.base_enemy_atk_down_sum = 0.0    # op 202: Eric S1, Fahd S1
-        self.base_enemy_leth_down_sum = 0.0   # Charles S1: passive Enemy Lethality Down
-        self.base_class_reduct = np.ones(3)
-        self.class_atk_mod = np.zeros(3)
+        self.base_dmg_reduct_sum = 0.0        # Howard, Quinn, Eric S2, Charles S2, Chenko S2
+        self.base_enemy_atk_down_sum = 0.0    # Eric S1, Fahd S1, Rosa S2, Howard S2
+        self.base_enemy_leth_down_sum = 0.0   # Charles S1
+        self.base_class_reduct_sum = np.zeros(3)  # Thrud S1 (Inf/Arc)
+        self.class_atk_mod = np.zeros(3)      # Rosa S3 (Arc)
         self.class_dmg_up = np.zeros(3)
-        self.class_extra_dmg_up = np.zeros(3) # Alcar S3: multiplies on top of class_dmg_up
-        self.class_hp_mod = np.zeros(3)       # Triton S3: [0.20, 0.30, 0.30]
+        self.class_hp_mod = np.zeros(3)       # Triton S3 ([0.20, 0.30, 0.30])
         self.special_stats = np.zeros(4)      # [atk, def, leth, hp] multiplicative combat buckets
         self.active_timed_effects = []
         self.enemy_att_mult = 1.0
-        self.class_reduct = np.ones(3)        # Per-class incoming damage reduction (for Alcar's shield)
-        self.enemy_def_down = 0.0             # Ava S1: reduces enemy Squad Defense
-        self.vs_class_dmg_up = np.zeros(3)    # Wee & Woo S2: bonus dmg vs [Inf, Cav, Arc]
-        self.round_atk_mult = 1.0             # Petra S2: round-level Attack proc ratio
+        self.class_reduct = np.ones(3)
+        self.enemy_def_down = 0.0             # Ava S1
+        self.vs_class_dmg_up = np.zeros(3)    # Wee & Woo S2
+        self.round_atk_mult = np.ones(3)      # Petra S2 (per-class ratio w/ Rosa S3)
+        self.inf_target_taken_up = 0.0        # Alcar S3 frontline debuff
 
     def register_skills_from_hero(self, hero_dict, skill_scale=1.0):
         if not hero_dict: return
@@ -432,14 +435,15 @@ class SideCombatState:
             self.class_atk_mod[skill.get('target_class', 2)] += val
         elif stype == 'class_dmg_buff':
             self.class_dmg_up += np.array(skill.get('buffs', [0.0, 0.0, 0.0])) * skill_scale
-        elif stype == 'class_extra_dmg':
-            self.class_extra_dmg_up += np.array(skill.get('buffs', [0.0, 0.0, 0.0])) * skill_scale
         elif stype == 'class_hp_buff':
             self.class_hp_mod += np.array(skill.get('buffs', [0.0, 0.0, 0.0])) * skill_scale
         elif stype == 'enemy_taken_up':
             self.base_enemy_taken_up += val
         elif stype == 'dmg_reduction':
             self.base_dmg_reduct_sum += val
+        elif stype == 'class_dmg_reduct':
+            for t in skill.get('targets', [0, 1, 2]):
+                self.base_class_reduct_sum[t] += val
         elif stype == 'enemy_dmg_down':
             self.base_enemy_atk_down_sum += val
         elif stype == 'enemy_leth_down':
@@ -455,14 +459,12 @@ class SideCombatState:
             scaled_proc = dict(skill)
             scaled_proc['val'] = val
             self.procs.append(scaled_proc)
-
-        elif stype == 'class_dmg_reduct':
-            for t in skill.get('targets', [0, 1, 2]):
-                self.base_class_reduct[t] *= max(0.0, 1.0 - val)
         elif stype == 'enemy_def_down':
             self.enemy_def_down += val
         elif stype == 'vs_class_dmg_buff':
             self.vs_class_dmg_up += np.array(skill.get('buffs', [0.0, 0.0, 0.0])) * skill_scale
+        elif stype == 'inf_target_taken_up':
+            self.inf_target_taken_up += val
 
     def roll_round_procs(self, round_idx, alive_classes=3, alive_set=None):
         round_dmg_bonus = self.base_dmg_up
@@ -476,7 +478,7 @@ class SideCombatState:
         )
 
         self.enemy_att_mult = 1.0
-        self.class_reduct = np.copy(self.base_class_reduct)
+        self.class_reduct = 1.0 / (1.0 + self.base_class_reduct_sum)
 
         self.active_timed_effects = [
             eff for eff in self.active_timed_effects if eff['expires_after'] >= round_idx
@@ -496,7 +498,7 @@ class SideCombatState:
                     eff_chance = 1.0 - ((1.0 - base_chance) ** alive_classes) if (proc.get('per_troop_type', False) and alive_classes > 0) else base_chance
                     if np.random.rand() < eff_chance:
                         triggered = True
-            elif ptype == 'timed_shield' and ((round_idx - 1) % proc.get('interval', 5) == 0):
+            elif ptype == 'timed_shield' and (round_idx % proc.get('interval', 5) == 0):
                 triggered = True
             elif ptype == 'periodic_proc' and (round_idx % proc.get('interval', 4) == 0):
                 req_c = proc.get('req_class', None)
@@ -535,7 +537,7 @@ class SideCombatState:
                         self.enemy_att_mult /= (1.0 + val)
                     elif eff == 'timed_shield':
                         for t in proc.get('targets', [0, 1, 2]):
-                            self.class_reduct[t] *= max(0.0, 1.0 - val)
+                            self.class_reduct[t] /= (1.0 + val)
                     elif eff == 'atk':
                         round_atk_bonus += val
 
@@ -552,12 +554,14 @@ class SideCombatState:
                 self.enemy_att_mult /= (1.0 + val)
             elif eff == 'timed_shield':
                 for t in active.get('targets', [0, 1, 2]):
-                    self.class_reduct[t] *= max(0.0, 1.0 - val)
+                    self.class_reduct[t] /= (1.0 + val)
             elif eff == 'atk':
                 round_atk_bonus += val
 
-        self.round_atk_mult = (1.0 + self.special_stats[0] + round_atk_bonus) / (1.0 + self.special_stats[0])
+        base_spec_atk = 1.0 + self.special_stats[0] + self.class_atk_mod
+        self.round_atk_mult = (base_spec_atk + round_atk_bonus) / base_spec_atk
         return round_dmg_bonus, class_dmg_bonus, enemy_taken_bonus, round_reduct
+
  
 def apply_tg_troop_skills(attacker_idx, target_idx, att_tg, def_tg, base_dmg):
     """Applies TG3/TG5/TG8 active troop skills during each squad's strike."""
@@ -570,12 +574,17 @@ def apply_tg_troop_skills(attacker_idx, target_idx, att_tg, def_tg, base_dmg):
         if np.random.rand() < lance_chance:
             dmg *= 2.0
 
-    elif attacker_idx == 2 and att_tg >= 3:
-        # Archers: Howling Wind (TG3 Lv1 / TG5 Lv2) + TG8 Truegold Wind (+25% extra dmg when active)
-        wind_chance = 0.25 if att_tg >= 5 else 0.15
-        if np.random.rand() < wind_chance:
-            wind_mult = 1.75 if att_tg >= 8 else 1.50
-            dmg *= wind_mult
+    elif attacker_idx == 2:
+        # Archers: Base Volley (10% chance to attack twice)
+        if np.random.rand() < 0.10:
+            dmg *= 2.0
+        # Archers: Howling Wind (TG3/TG5) + TG8 Truegold Wind (+25% extra dmg when active)
+        if att_tg >= 3:
+            wind_chance = 0.25 if att_tg >= 5 else 0.15
+            if np.random.rand() < wind_chance:
+                wind_mult = 1.75 if att_tg >= 8 else 1.50
+                dmg *= wind_mult
+
 
     # --- Defender Defensive TG Skills ---
     if target_idx == 0 and def_tg >= 3:
@@ -641,8 +650,13 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
         for col in range(4):
             if w_buckets[col] > 0:
                 side.ui_multipliers[:, col] *= (1.0 + w_buckets[col])
-            if state.special_stats[col] > 0:
+            if col == 0:
+                side.ui_multipliers[:, 0] *= (1.0 + state.special_stats[0] + state.class_atk_mod)
+            elif col == 3:
+                side.ui_multipliers[:, 3] *= (1.0 + state.special_stats[3] + state.class_hp_mod)
+            elif state.special_stats[col] > 0:
                 side.ui_multipliers[:, col] *= (1.0 + state.special_stats[col])
+
 
 
     for wave_data in rally_waves:
@@ -654,15 +668,15 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
         apply_widgets_and_specials(attacker, a_state, 'rally')
         apply_widgets_and_specials(defender, d_state, 'garrison')
 
-        a_att_power = (attacker.true_base_stats[:, 0] * attacker.ui_multipliers[:, 0] * (1.0 + a_state.class_atk_mod) *
+        a_att_power = (attacker.true_base_stats[:, 0] * attacker.ui_multipliers[:, 0] *
                        attacker.true_base_stats[:, 2] * attacker.ui_multipliers[:, 2]) / 100.0
-        d_att_power = (defender.true_base_stats[:, 0] * defender.ui_multipliers[:, 0] * (1.0 + d_state.class_atk_mod) *
+        d_att_power = (defender.true_base_stats[:, 0] * defender.ui_multipliers[:, 0] *
                        defender.true_base_stats[:, 2] * defender.ui_multipliers[:, 2]) / 100.0
 
         a_def_pool = (attacker.true_base_stats[:, 1] * attacker.ui_multipliers[:, 1] *
-                   attacker.true_base_stats[:, 3] * attacker.ui_multipliers[:, 3] * (1.0 + a_state.class_hp_mod)) / 100.0
+                      attacker.true_base_stats[:, 3] * attacker.ui_multipliers[:, 3]) / 100.0
         d_def_pool = (defender.true_base_stats[:, 1] * defender.ui_multipliers[:, 1] *
-                   defender.true_base_stats[:, 3] * defender.ui_multipliers[:, 3] * (1.0 + d_state.class_hp_mod)) / 100.0
+                      defender.true_base_stats[:, 3] * defender.ui_multipliers[:, 3]) / 100.0
 
 
         a_troops = np.copy(attacker.troops)
@@ -694,8 +708,10 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                     army_factor_a = math.sqrt(a_troops[idx] * army_min)
                     type_bonus_a = counter_matrix[idx, d_target]
                     # Attacker strike:
-                    class_mult_a = (1.0 + a_state.class_dmg_up[idx] + a_class_dmg[idx]) * (1.0 + a_state.class_extra_dmg_up[idx])
-                    total_dmg_mult_a = (1.0 + a_dmg_bonus + a_state.vs_class_dmg_up[d_target]) * class_mult_a * (1.0 + a_taken_bonus) * a_state.round_atk_mult
+                    a_carpe = a_state.inf_target_taken_up if (a_troops[0] > 0 and d_target == d_front) else 0.0
+                    a_dmg_total = 1.0 + a_dmg_bonus + a_state.vs_class_dmg_up[d_target] + a_state.class_dmg_up[idx] + a_class_dmg[idx]
+                    total_dmg_mult_a = a_dmg_total * (1.0 + a_taken_bonus + a_carpe) * a_state.round_atk_mult[idx]
+
                     dmg_a = (army_factor_a * (a_att_power[idx] / d_def_pool[d_target]) * type_bonus_a * total_dmg_mult_a) / 100.0
                     dmg_a *= (1.0 + a_state.enemy_def_down) * d_reduct * d_state.class_reduct[d_target] * d_state.enemy_att_mult
                     dmg_a = apply_tg_troop_skills(idx, d_target, attacker.tg_level, current_garrison.tg_level, dmg_a)
@@ -706,8 +722,11 @@ def kingshot_multirally_sim2(rally_waves, garrison, max_rounds=200):
                     a_target = a_alive[-1] if (idx == 1 and len(a_alive) > 1 and np.random.rand() < cav_backline_split) else a_front
                     army_factor_d = math.sqrt(d_troops[idx] * army_min)
                     type_bonus_d = counter_matrix[idx, a_target]
-                    class_mult_d = (1.0 + d_state.class_dmg_up[idx] + d_class_dmg[idx]) * (1.0 + d_state.class_extra_dmg_up[idx])
-                    total_dmg_mult_d = (1.0 + d_dmg_bonus + d_state.vs_class_dmg_up[a_target]) * class_mult_d * (1.0 + d_taken_bonus) * d_state.round_atk_mult
+                    # Defender strike:
+                    d_carpe = d_state.inf_target_taken_up if (d_troops[0] > 0 and a_target == a_front) else 0.0
+                    d_dmg_total = 1.0 + d_dmg_bonus + d_state.vs_class_dmg_up[a_target] + d_state.class_dmg_up[idx] + d_class_dmg[idx]
+                    total_dmg_mult_d = d_dmg_total * (1.0 + d_taken_bonus + d_carpe) * d_state.round_atk_mult[idx]
+
                     dmg_d = (army_factor_d * (d_att_power[idx] / a_def_pool[a_target]) * type_bonus_d * total_dmg_mult_d) / 100.0
                     dmg_d *= (1.0 + d_state.enemy_def_down) * a_reduct * a_state.class_reduct[a_target] * a_state.enemy_att_mult
                     dmg_d = apply_tg_troop_skills(idx, a_target, current_garrison.tg_level, attacker.tg_level, dmg_d)
@@ -791,8 +810,9 @@ def _collect_bear_offensive_kit(leader_heroes, supporter_heroes, widget_levels, 
         elif stype == "vs_class_dmg_buff":
             buffs = sk.get("buffs", [0.0, 0.0, 0.0])
             kit["vs_inf_dmg_up"] += float(buffs[0]) * scale  # Bear is Infantry (index 0)
-        elif stype == "enemy_taken_up":
+        elif stype in ("enemy_taken_up", "inf_target_taken_up"):
             kit["base_enemy_taken_up"] += val
+
         elif stype == "enemy_def_down":
             kit["enemy_def_down"] += val
         elif stype == "special_stat":
@@ -920,9 +940,10 @@ def optimize_bear_ratio(
 
     weights = np.zeros(3, dtype=float)
     for i in range(3):
-        eff_atk = base_atk[i] * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0) * (1.0 + kit["special_atk"] + exp_atk_proc) * (1.0 + kit["class_atk_mod"][i]) * (1.0 + kit["w_atk"])
+        eff_atk = base_atk[i] * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0) * (1.0 + kit["special_atk"] + kit["class_atk_mod"][i] + exp_atk_proc) * (1.0 + kit["w_atk"])
         eff_leth = base_leth[i] * (1.0 + mat[i, 2] / 100.0) * (1.0 + kit["special_leth"]) * (1.0 + kit["w_leth"])
-        weights[i] = eff_atk * eff_leth * type_bonus[i] * exp_troop_skill[i] * (1.0 + exp_dmg_up) * (1.0 + exp_class_dmg[i]) * (1.0 + kit["class_extra_dmg_up"][i])
+        weights[i] = eff_atk * eff_leth * type_bonus[i] * exp_troop_skill[i] * (1.0 + exp_dmg_up + exp_class_dmg[i])
+
 
 
 
@@ -986,13 +1007,13 @@ def simulate_bear_trap(
         eff_atk = (
             base_atk[i]
             * (1.0 + (mat[i, 0] + trap_atk_bonus) / 100.0)
-            * (1.0 + kit["special_atk"])
-            * (1.0 + kit["class_atk_mod"][i])
+            * (1.0 + kit["special_atk"] + kit["class_atk_mod"][i])
             * (1.0 + kit["w_atk"])
         )
         eff_leth = base_leth[i] * (1.0 + mat[i, 2] / 100.0) * (1.0 + kit["special_leth"]) * (1.0 + kit["w_leth"])
         eff_power = (eff_atk * eff_leth) / 100.0
         base_round_dmg[i] = (army_factors[i] * (eff_power / bear_def) / 100.0) * type_bonus[i]
+
 
     def_down_mult = 1.0 + kit["enemy_def_down"]
     n_runs = int(runs)
@@ -1075,7 +1096,6 @@ def simulate_bear_trap(
                 del active_timed[uid]
 
             # Calculate round damage per class
-            atk_proc_mult = (1.0 + kit["special_atk"] + r_atk_proc) / (1.0 + kit["special_atk"])
             for i in range(3):
                 if tr[i] <= 0:
                     continue
@@ -1092,9 +1112,12 @@ def simulate_bear_trap(
                         if np.random.random() < wind_ch:
                             troop_skill_mult *= (1.75 if arc_tg >= 8 else 1.50)
 
-                class_mult = (1.0 + r_class_dmg[i]) * (1.0 + kit["class_extra_dmg_up"][i])
-                mult = (1.0 + r_dmg_up) * class_mult * (1.0 + r_taken_up) * def_down_mult * atk_proc_mult * troop_skill_mult
+                base_spec_atk_i = 1.0 + kit["special_atk"] + kit["class_atk_mod"][i]
+                atk_proc_mult = (base_spec_atk_i + r_atk_proc) / base_spec_atk_i
+                mult = (1.0 + r_dmg_up + r_class_dmg[i]) * (1.0 + r_taken_up) * def_down_mult * atk_proc_mult * troop_skill_mult
+
                 run_class_dmg[i] += base_round_dmg[i] * mult
+
 
         totals[run_idx] = math.ceil(float(np.sum(run_class_dmg)))
         class_accum += run_class_dmg
