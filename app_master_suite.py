@@ -1839,14 +1839,13 @@ else:
                 if len(combos) > 150:
                     finalists = []
                     for combo, _ in stage1[:15]:
-                      sim_r = simulate_bear_trap(
-                          opt_troops, bt_stats_mat, bt_base_leads, list(combo),
-                          tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
-                          leader_stars=[s[0] for s in bt_base_stars],
-                          stats_include_active_widgets=bt_from_report, trap_lvl=bt_trap_lvl,
-                          runs=int(bt_mc_runs), hero_db=hero_db, valora_pct=bt_valora
-                      )
-
+                        sim_r = simulate_bear_trap(
+                            opt_troops, bt_stats_mat, bt_base_leads, list(combo),
+                            tier=bt_tier, tg_level=bt_tg, widget_levels=bt_base_wids,
+                            leader_stars=[s[0] for s in bt_base_stars],
+                            stats_include_active_widgets=bt_from_report, trap_lvl=bt_trap_lvl,
+                            runs=int(bt_mc_runs), hero_db=hero_db,valora_pct=bt_valora
+                        )
                         finalists.append((combo, sim_r))
                     finalists.sort(key=lambda x: x[1]["avg_damage"], reverse=True)
 
