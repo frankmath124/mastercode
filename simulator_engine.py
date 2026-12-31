@@ -532,7 +532,7 @@ class SideCombatState:
                     elif eff == 'enemy_taken_up':
                         enemy_taken_bonus += val
                     elif eff == 'dmg_reduction':
-                        round_reduct *= max(0.0, 1.0 - val)
+                        round_reduct /= (1.0 + val)
                     elif eff in ['enemy_leth_down', 'enemy_atk_down']:
                         self.enemy_att_mult /= (1.0 + val)
                     elif eff == 'timed_shield':
