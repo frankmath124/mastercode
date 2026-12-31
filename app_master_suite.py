@@ -1047,6 +1047,9 @@ else:
 
                     st.markdown("---")
                     st.markdown(f"## 2️⃣ Optimal Solution ({sim_opt_target})")
+
+
+
                     with st.spinner(f"Sweeping optimal configurations for {sim_opt_target}..."):
                         results_grid = []
                         all_joiner_evals = []
@@ -1249,6 +1252,7 @@ else:
                                 })
     
 
+                        
                         is_garrison_opt = sim_opt_target.startswith("Garrison")
                         is_ratio_opt = sim_opt_target.endswith("Troop Ratios")
                         sorted_results = sorted(
@@ -1259,6 +1263,17 @@ else:
                         best = sorted_results[0]
                         best_target_win = best["Win Rate"] if is_garrison_opt else (100.0 - best["Win Rate"])
                         win_lbl = "Garrison Win %" if is_garrison_opt else "Attacker Win %"
+
+                        opt_headings = {
+                            "Garrison: Troop Ratios": "Top 5 Garrison Troop Ratios",
+                            "Wave 1: Troop Ratios": "Top 5 Rally Troop Ratios",
+                            "Garrison: Supporter Heroes": "Top 10 Garrison Joiners",
+                            "Wave 1: Supporter Heroes": "Top 10 Rally Joiners",
+                            "Garrison: Lead Heroes": "Top 10 Garrison Leads",
+                            "Wave 1: Lead Heroes": "Top 10 Rally Leads",
+                        }
+                        board_title = opt_headings.get(sim_opt_target, "Top 10 Lineups")
+
 
                         st.success(f"🏆 Best Found: **{best['Configuration']}**")
                         ba1, ba2, ba3 = st.columns(3)
@@ -1323,7 +1338,8 @@ else:
                             text_ov = base_hm.mark_text(fontSize=11, fontWeight="bold", color="#111111").encode(text="Cell:N")
                             st.altair_chart((rects + text_ov).properties(height=420), use_container_width=True)
 
-                            st.markdown("### 🏆 Top 5 Troop Ratios")
+                            st.markdown(f"### 🏆 {board_title}")
+
                             top_ratio_df = pd.DataFrame([{
                                 "Rank": idx_r + 1,
                                 "Ratio (Inf / Cav / Arc)": row["Configuration"],
@@ -1340,7 +1356,8 @@ else:
 
                         # --- VISUAL 2: ENHANCED JOINER HERO LEADERBOARD + HERO IMPACT ---
                         else:
-                            st.markdown("### 🏆 Top 10 Joiner Lineups")
+                            st.markdown(f"### 🏆 {board_title}")
+
                             best_net = (best["Avg Survivors"] - best["Attacker Retained"]) if is_garrison_opt else (best["Attacker Retained"] - best["Avg Survivors"])
                             base_net = (avg_g_surv - avg_att_total_surv) if is_garrison_opt else (avg_att_total_surv - avg_g_surv)
 
@@ -1351,7 +1368,7 @@ else:
                                 gap_to_best = row_net - best_net
                                 joiner_rows.append({
                                     "Rank": idx_r + 1,
-                                    "Joiner Lineup": row["Configuration"],
+                                    "Lineup": row["Configuration"],
                                     win_lbl: round(t_win, 1),
                                     "Garrison Left": f"{row['Avg Survivors']:,.0f}",
                                     "Attacker Left": f"{row['Attacker Retained']:,.0f}",
@@ -1365,8 +1382,9 @@ else:
                             )
 
                             # Individual Hero Impact Summary across the search pool
-                            if all_joiner_evals:
+                            if sim_opt_target.endswith("Supporter Heroes") and all_joiner_evals:
                                 st.markdown("### 📊 Individual Joiner Hero Impact")
+
                                 top10_combos = [r["combo"] for r in sorted_results[:10]]
                                 hero_stats = []
                                 for h in pool:
